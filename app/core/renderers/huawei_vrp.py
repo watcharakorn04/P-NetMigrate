@@ -24,6 +24,9 @@ from app.core.renderers.common import (
     ADVISORY_SNMP_AGENT,
     ADVISORY_SNMP_ACL_MISSING,
     WARN_SNMP_ACL_MISSING,
+    WARN_SNMP_ACL_ADVANCED,
+    WARN_SNMP_ACL_ADVANCED_REMAPPED,
+    WARN_HUAWEI_VRRP_PREEMPT_DELAY,
     WARN_DHCP_RELAY,
     WARN_OSPF_LOG_DETAIL,
     WARN_SNMP_AGENT,
@@ -843,4 +846,92 @@ def guard_snmp_acl_refs(lines: list[RenderedLine]) -> list[RenderedLine]:
             is_comment=True,
             warning=WARN_SNMP_ACL_MISSING,
         ))
+    return out
+
+
+_QUIT_GUARDED_HEADER = re.compile(r"^(interface|port-group|user-interface|acl|ospf|bgp)\b", re.IGNORECASE)
+
+
+def strip_premature_quit(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """AI output sometimes turns the Cisco `!` separator into `quit` right after a block header
+    (`interface ...` / `quit` / ` description ...`): VRP leaves the view before any of its commands
+    run, so they land in system view and fail. A `quit` directly after an `interface`, `port-group`,
+    `user-interface`, `acl`, `ospf` or `bgp` header (comments between them are ignored) that is
+    followed by the block's indented commands is removed. Consecutive duplicate `quit` lines (same
+    indentation, comments between them ignored) collapse into one, since a second `quit` would leave
+    system view. A legitimately empty block (`quit` followed by a top-level command) is kept."""
+    def next_cmd(k: int) -> Optional[int]:
+        while k < len(lines) and lines[k].is_comment:
+            k += 1
+        return k if k < len(lines) else None
+
+    drop: set[int] = set()
+    for i, line in enumerate(lines):
+        if line.is_comment or line.text[:1].isspace() or not _QUIT_GUARDED_HEADER.match(line.text.strip()):
+            continue
+        q = next_cmd(i + 1)
+        if q is None or lines[q].text.strip().lower() != "quit":
+            continue
+        after = next_cmd(q + 1)
+        if after is not None and lines[after].text[:1].isspace() and lines[after].text.strip().lower() != "quit":
+            drop.add(q)
+    out: list[RenderedLine] = []
+    last_cmd: Optional[RenderedLine] = None
+    for i, line in enumerate(lines):
+        if i in drop:
+            continue
+        if not line.is_comment:
+            if (last_cmd is not None and line.text.strip().lower() == "quit"
+                    and line.text.rstrip().lower() == last_cmd.text.rstrip().lower()):
+                continue
+            last_cmd = line
+        out.append(line)
+    return out
+
+
+_BARE_VRRP_PREEMPT = re.compile(r"^(vrrp\s+vrid\s+\d+\s+preempt-mode)$", re.IGNORECASE)
+
+
+def fix_bare_vrrp_preempt(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """A bare `vrrp vrid <g> preempt-mode` (no `timer delay` / `disable`, AI output) gives
+    `Error: Incomplete command` on VRP: rewritten to `vrrp vrid <g> preempt-mode timer delay 0` (VRP's
+    default immediate preemption), provenance kept, with `WARN_HUAWEI_VRRP_PREEMPT_DELAY`."""
+    out: list[RenderedLine] = []
+    for line in lines:
+        m = None if line.is_comment else _BARE_VRRP_PREEMPT.match(line.text.strip())
+        if m is None:
+            out.append(line)
+            continue
+        indent = line.text[: len(line.text) - len(line.text.lstrip())]
+        out.append(line.model_copy(update={"text": f"{indent}{m[1]} timer delay 0",
+                                           "warning": WARN_HUAWEI_VRRP_PREEMPT_DELAY}))
+    return out
+
+
+_SNMP_GROUP_ANY_ACL = re.compile(r"^(snmp-agent\s+group\b.*\bacl\s+)(\d+)\b(.*)$", re.IGNORECASE)
+
+
+def guard_snmp_advanced_acl(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`snmp-agent group ... acl <num>` accepts only a Basic ACL (2000–2999) on VRP. An Advanced ACL
+    number (3000–3999, AI output) is rewritten to the matching Basic number (num - 1000, e.g. 3000 ->
+    2000) when that Basic ACL is defined in the output (`WARN_SNMP_ACL_ADVANCED_REMAPPED`); otherwise
+    the group becomes a review comment with `WARN_SNMP_ACL_ADVANCED`. Provenance is kept."""
+    defined = {
+        int(m[1]) for l in lines
+        if not l.is_comment and not l.text[:1].isspace() and (m := _ACL_DEFINITION.match(l.text.strip()))
+    }
+    out: list[RenderedLine] = []
+    for line in lines:
+        m = None if line.is_comment else _SNMP_GROUP_ANY_ACL.match(line.text.strip())
+        if m is None or not 3000 <= int(m[2]) <= 3999:
+            out.append(line)
+            continue
+        basic = int(m[2]) - 1000
+        if basic in defined:
+            out.append(line.model_copy(update={"text": f"{m[1]}{basic}{m[3]}",
+                                               "warning": WARN_SNMP_ACL_ADVANCED_REMAPPED}))
+        else:
+            flagged = _commented(line, WARN_SNMP_ACL_ADVANCED)
+            flagged.warning = WARN_SNMP_ACL_ADVANCED
+            out.append(flagged)
     return out

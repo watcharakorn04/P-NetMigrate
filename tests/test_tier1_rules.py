@@ -556,6 +556,12 @@ class TestRoundTrip:
         original = parse_config(HUAWEI_TIER1, H).ir
         cisco_text = h2c(HUAWEI_TIER1).text
         back = parse_config(cisco_text, C).ir
+        # Cisco final assembly adds `no shutdown` to every Port-channel with no admin state
+        # (ensure_port_channel_no_shutdown): the only intended difference is an explicit admin-up
+        # Eth-Trunk, which is VRP's default state anyway.
+        for iface in original.interfaces:
+            if iface.if_type == "eth-trunk" and iface.shutdown is None:
+                iface.shutdown = False
         assert back.intent() == original.intent()
 
     def test_intent_ignores_vendor_and_line_numbers(self):

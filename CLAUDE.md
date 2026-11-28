@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1418 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1471 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -87,6 +87,36 @@ raw text ─► strip_secrets ─► Parser (per vendor) ─► IR (vendor-agnos
   The service never stops.
 - AI self-reported confidence is **never** used to decide trustworthiness.
 
+### Bidirectional final-assembly guardrails (`engine._finalize`, every mode incl. `ai_only`/`hybrid`)
+
+- **No auto-fill save (both targets):** unless the source had a save command (`ir.field_lines["save"]`),
+  `common.strip_unrequested_save` removes every `save` / `save force` (Huawei) or `write memory` / `wr` /
+  `copy run start` (Cisco) line, AI-injected or not. Both AI prompts forbid an unrequested save.
+- **Huawei target:**
+  - `huawei_vrp.strip_premature_quit` (runs before `close_views`): a `quit` directly after an `interface`,
+    `port-group`, `user-interface`, `acl`, `ospf` or `bgp` header that is followed by the block's indented
+    commands (AI turning Cisco `!` into `quit`) is removed; consecutive identical `quit` lines collapse into
+    one. An empty block (`quit` then a top-level command) is kept. The prompt forbids `!` → `quit`.
+  - `huawei_vrp.fix_bare_vrrp_preempt`: bare `vrrp vrid <g> preempt-mode` (`Error: Incomplete command`) →
+    `vrrp vrid <g> preempt-mode timer delay 0`, provenance kept, `WARN_HUAWEI_VRRP_PREEMPT_DELAY`.
+  - `huawei_vrp.guard_snmp_advanced_acl` (before `guard_snmp_acl_refs`): `snmp-agent group … acl
+    3000–3999` (Advanced, rejected by VRP) → the matching Basic ACL (num − 1000, e.g. 3000 → 2000) when that
+    ACL is defined in the output (`WARN_SNMP_ACL_ADVANCED_REMAPPED`), otherwise a review comment
+    (`WARN_SNMP_ACL_ADVANCED`). The prompt allows Basic 2000–2999 only.
+- **Cisco target:**
+  - Inside `normalize_huawei_leaks`: `guard_global_snooping_trust` moves an `ip dhcp snooping trust` /
+    `ip arp inspection trust` written in global config mode (mode tracked as a pasted script would, so an
+    unindented line right after `interface …` still belongs to it) into the first `interface Port-channel<N>`,
+    else the first `switchport mode trunk` interface (`WARN_CISCO_SNOOPING_TRUST_RELOCATED`); when an
+    interface already has it or there is no uplink it becomes a review comment
+    (`WARN_CISCO_SNOOPING_TRUST_GLOBAL`). Then `inject_arp_inspection_trust` adds `ip arp inspection trust`
+    after every `ip dhcp snooping trust` when `ip arp inspection vlan …` exists (provenance kept,
+    `WARN_DAI_TRUST_DERIVED`). The prompt says both are interface-level and both go on uplinks with DAI.
+  - `cisco_iosxe.ensure_port_channel_no_shutdown`: every `interface Port-channel<N>` without
+    `shutdown`/`no shutdown` gets ` no shutdown` after its last command (AI when the header is AI, otherwise
+    `SYSTEM`; `WARN_CISCO_PORT_CHANNEL_NO_SHUT`). The H→C→H round trip therefore sees an explicit admin-up
+    Eth-Trunk (VRP's default).
+
 ## 4. Per-line provenance labels (exact Thai strings, do not paraphrase)
 
 Every output line carries exactly one label, in every mode (`app/core/ir.py::Provenance`):
@@ -103,7 +133,8 @@ Every output line carries exactly one label, in every mode (`app/core/ir.py::Pro
 
 **What `SYSTEM` covers (as implemented):**
 - **The only command block the system adds on its own:** for Huawei BGP, `ipv4-family unicast` +
-  `peer <ip> enable` per neighbor (see §6). No other command is ever auto-filled.
+  `peer <ip> enable` per neighbor (see §6). The only other auto-added command is the Cisco-target
+  ` no shutdown` on an `interface Port-channel<N>` that states no admin state (see §3 guardrails).
 - ACL header lines whose number the system *assigned* during type-based mapping
   (`acl number …` / `ip access-list … <n>`) carry `SYSTEM` plus a collision warning. These are
   translations of a source line, not added commands.
@@ -138,7 +169,7 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    `255.255.255.3255`) into a review comment with `WARN_INVALID_IPV4` (also added to the result
    warnings), so it is never deployed; banner bodies are skipped. The Huawei AI prompt also requires
    ACL `destination-port eq`/`source-port eq` (never bare `destination eq`), VTY `access-class <acl> in`
-   kept as `acl <num> inbound`, and `storm-control action` only `block`/`normal` (never `protect`); ACL `any` is implicit (never `source any`/`destination any`); SNMP views always `snmp-agent mib-view …`; `snmp-agent group v3 … acl <num>` numeric (2000–3999: Basic 2000–2999 from Cisco standard ACLs, Advanced 3000–3999), never a named ACL; final assembly `huawei_vrp.guard_snmp_acl_refs` (every mode) gives a group whose ACL is not defined by an emitted `acl [number] <num>` (source ACL blocked/unconverted) the warning `WARN_SNMP_ACL_MISSING` (also in the result warnings) plus a SYSTEM comment to create the Basic ACL first; Cisco `root primary` + `root secondary` → only `stp root primary` (comment that `stp mode mstp` is needed); every `ip dhcp snooping trust` interface MUST get `dhcp snooping trusted`. **SNMPv3 orphan groups:** SNMPv3 users (`snmp-agent usm-user` / `snmp-server user`) are always stripped, so final assembly `common.advise_snmpv3_users` (both targets, every mode) writes the SYSTEM comment `ADVISORY_SNMPV3_USER` once before the first emitted `snmp-server group <n> v3 …` / `snmp-agent group v3 …` plus `WARN_SNMPV3_USER_MANUAL` in the result warnings (never creates the user). **Interactive commands** (`rsa local-key-pair create`, `crypto key generate`, …;
+   kept as `acl <num> inbound`, and `storm-control action` only `block`/`normal` (never `protect`); ACL `any` is implicit (never `source any`/`destination any`); SNMP views always `snmp-agent mib-view …`; `snmp-agent group v3 … acl <num>` numeric Basic 2000–2999 only (from Cisco standard ACLs; never Advanced 3000–3999, see `guard_snmp_advanced_acl` in §3), never a named ACL; final assembly `huawei_vrp.guard_snmp_acl_refs` (every mode) gives a group whose ACL is not defined by an emitted `acl [number] <num>` (source ACL blocked/unconverted) the warning `WARN_SNMP_ACL_MISSING` (also in the result warnings) plus a SYSTEM comment to create the Basic ACL first; Cisco `root primary` + `root secondary` → only `stp root primary` (comment that `stp mode mstp` is needed); every `ip dhcp snooping trust` interface MUST get `dhcp snooping trusted`. **SNMPv3 orphan groups:** SNMPv3 users (`snmp-agent usm-user` / `snmp-server user`) are always stripped, so final assembly `common.advise_snmpv3_users` (both targets, every mode) writes the SYSTEM comment `ADVISORY_SNMPV3_USER` once before the first emitted `snmp-server group <n> v3 …` / `snmp-agent group v3 …` plus `WARN_SNMPV3_USER_MANUAL` in the result warnings (never creates the user). **Interactive commands** (`rsa local-key-pair create`, `crypto key generate`, …;
    `secret_stripper.is_interactive_command`) in AI answers are replaced by the SYSTEM comment
    `ADVISORY_AI_INTERACTIVE` ("ตัดข้อมูลลับออก …") because they prompt `[Y/N]` and hang scripted pushes.
    **Cisco target final assembly** (`engine._finalize`, every mode incl. AI output; never invents commands, only
@@ -311,6 +342,7 @@ tests/
   test_cisco_target_refinements.py  test_huawei_cisco_medium_refinements.py
   test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
   test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
+  test_bidirectional_guardrails.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

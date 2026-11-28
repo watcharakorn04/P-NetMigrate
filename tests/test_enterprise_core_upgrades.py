@@ -312,8 +312,9 @@ class TestDynamicArpInspection:
 
 
 class TestSnmpGroupAcl:
-    def test_prompt_range_2000_3999(self):
-        assert "in the range 2000-3999" in HUAWEI_PROMPT
+    def test_prompt_range_basic_only(self):
+        # Superseded: snmp-agent group accepts Basic ACL 2000-2999 only (Advanced 3000-3999 is invalid).
+        assert "in the range 2000-2999 ONLY" in HUAWEI_PROMPT
         assert "Basic ACL 2000-2999 mapped from a Cisco standard ACL" in HUAWEI_PROMPT
         assert "(3000-3999, the mapped number" not in HUAWEI_PROMPT
 

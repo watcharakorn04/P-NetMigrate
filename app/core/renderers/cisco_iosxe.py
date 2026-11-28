@@ -24,6 +24,9 @@ from app.core.renderers.common import (
     WARN_CISCO_EMPTY_POLICY_MAP,
     WARN_CISCO_PORTFAST_SYNTAX,
     WARN_CISCO_VLAN_IP_VERIFY,
+    WARN_CISCO_PORT_CHANNEL_NO_SHUT,
+    WARN_CISCO_SNOOPING_TRUST_GLOBAL,
+    WARN_CISCO_SNOOPING_TRUST_RELOCATED,
     WARN_DAI_TRUST_DERIVED,
     WARN_TRACK_OBJECT_ASSIGNED,
     interface_header,
@@ -713,7 +716,9 @@ def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
     (Huawei argument order `included|excluded <view> <oid>` reordered); interface-level
     `ospf network <type>` -> `ip ospf network <type>` (`p2p` -> `point-to-point`). A top-level
     `snmp-server engineID local` without a hex engine ID becomes a review comment with
-    `WARN_CISCO_SNMP_ENGINE_ID` (Cisco answers `% Incomplete command`)."""
+    `WARN_CISCO_SNMP_ENGINE_ID` (Cisco answers `% Incomplete command`). Finally, global-mode
+    `ip dhcp snooping trust` / `ip arp inspection trust` are relocated (`guard_global_snooping_trust`) and
+    `ip arp inspection trust` is derived next to `ip dhcp snooping trust` (`inject_arp_inspection_trust`)."""
     out: list[RenderedLine] = []
     in_interface = False
     for line in lines:
@@ -740,7 +745,8 @@ def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
         fixed = _normalized_leak(text)
         in_interface = bool(_ANY_IF_HEADER.match(fixed or text))
         out.append(line.model_copy(update={"text": fixed}) if fixed else line)
-    return out
+    # Interface-only DHCP snooping / DAI trust: relocate global strays, then derive the DAI trust line.
+    return inject_arp_inspection_trust(guard_global_snooping_trust(out))
 
 
 _NESTED_TRACK = re.compile(r"^track\s+\d+\s+interface\s+\S", re.IGNORECASE)
@@ -956,3 +962,124 @@ def strip_stray_global_exit(lines: list[RenderedLine]) -> list[RenderedLine]:
                 depth = 0
         out.append(line)
     return out
+
+
+# Interface-only trust commands (an AI answer sometimes writes them in global configuration mode).
+_IF_TRUST = re.compile(r"^ip\s+(?:dhcp\s+snooping|arp\s+inspection)\s+trust$", re.IGNORECASE)
+_SNOOPING_TRUST = re.compile(r"^ip\s+dhcp\s+snooping\s+trust$", re.IGNORECASE)
+_ARP_TRUST = re.compile(r"^ip\s+arp\s+inspection\s+trust$", re.IGNORECASE)
+_DAI_VLAN = re.compile(r"^ip\s+arp\s+inspection\s+vlan\s+\S", re.IGNORECASE)
+_SHUTDOWN = re.compile(r"^(?:no\s+)?shutdown$", re.IGNORECASE)
+
+
+def _interface_spans(lines: list[RenderedLine]) -> list[tuple[int, list[int]]]:
+    """(header index, member command indices) of every `interface` block, following the device's mode
+    the way a pasted script would: unindented interface commands (common in AI answers) stay in the
+    interface until a column-0 `exit` / `end`, another sub-mode opener or a global-only command."""
+    spans: list[tuple[int, list[int]]] = []
+    current: Optional[list[int]] = None
+    for i, line in enumerate(lines):
+        text = line.text.strip()
+        if line.is_comment or not text or text.startswith(C.comment_marker):
+            continue
+        if line.text[:1].isspace():
+            if current is not None:
+                current.append(i)
+            continue
+        if _ANY_IF_HEADER.match(text):
+            current = []
+            spans.append((i, current))
+            continue
+        if current is None:
+            continue
+        if (text.lower() in ("exit", "end") or _SUBMODE_OPENER.match(text)
+                or (_GLOBAL_ONLY.match(text) and not _IF_TRUST.match(text))):
+            current = None
+            continue
+        current.append(i)
+    return spans
+
+
+def _insert_after(lines: list[RenderedLine], inserts: dict[int, list[RenderedLine]],
+                  drop: frozenset[int] | set[int] = frozenset()) -> list[RenderedLine]:
+    out: list[RenderedLine] = []
+    for i, line in enumerate(lines):
+        if i not in drop:
+            out.append(line)
+        out.extend(inserts.get(i, ()))
+    return out
+
+
+def guard_global_snooping_trust(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`ip dhcp snooping trust` / `ip arp inspection trust` exist only in interface mode. One written in
+    global configuration mode (AI output) moves into the uplink interface (the first
+    `interface Port-channel<N>`, else the first interface with `switchport mode trunk`), keeping its
+    provenance, with `WARN_CISCO_SNOOPING_TRUST_RELOCATED`. When an interface already has that trust
+    command, or no uplink exists, the global line becomes a review comment with
+    `WARN_CISCO_SNOOPING_TRUST_GLOBAL`. Nothing is dropped."""
+    spans = _interface_spans(lines)
+    inside = {h for h, _ in spans} | {k for _, m in spans for k in m}
+    strays = [i for i, l in enumerate(lines)
+              if i not in inside and not l.is_comment and not l.text[:1].isspace() and _IF_TRUST.match(l.text.strip())]
+    if not strays:
+        return lines
+    uplink = next((s for s in spans if _PORT_CHANNEL_HEADER.match(lines[s[0]].text.strip())), None)
+    if uplink is None:
+        uplink = next((s for s in spans if any(_TRUNK_MODE.match(lines[k].text.strip()) for k in s[1])), None)
+    present = {lines[k].text.strip().lower() for _, m in spans for k in m if _IF_TRUST.match(lines[k].text.strip())}
+    inserts: dict[int, list[RenderedLine]] = {}
+    replace: dict[int, RenderedLine] = {}
+    drop: set[int] = set()
+    for i in strays:
+        line = lines[i]
+        key = " ".join(line.text.split()).lower()
+        if key in present or uplink is None:
+            replace[i] = _commented(line, WARN_CISCO_SNOOPING_TRUST_GLOBAL)
+            continue
+        present.add(key)
+        header, members = uplink
+        anchor = members[-1] if members else header
+        inserts.setdefault(anchor, []).append(line.model_copy(update={
+            "text": f" {' '.join(line.text.split())}", "warning": WARN_CISCO_SNOOPING_TRUST_RELOCATED,
+            "category": SyntaxCategory.STRUCTURAL}))
+        drop.add(i)
+    lines = [replace.get(i, l) for i, l in enumerate(lines)]
+    return _insert_after(lines, inserts, drop)
+
+
+def inject_arp_inspection_trust(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """With Dynamic ARP Inspection on (`ip arp inspection vlan ...`), every interface with
+    `ip dhcp snooping trust` also needs `ip arp inspection trust` (otherwise Cisco drops the uplink's
+    ARP). A missing line is added right after the snooping trust line, keeping its provenance (AI stays
+    AI), with `WARN_DAI_TRUST_DERIVED`."""
+    if not any(not l.is_comment and not l.text[:1].isspace() and _DAI_VLAN.match(l.text.strip()) for l in lines):
+        return lines
+    inserts: dict[int, list[RenderedLine]] = {}
+    for _, members in _interface_spans(lines):
+        snoop = next((k for k in members if _SNOOPING_TRUST.match(lines[k].text.strip())), None)
+        if snoop is None or any(_ARP_TRUST.match(lines[k].text.strip()) for k in members):
+            continue
+        src = lines[snoop]
+        indent = src.text[: len(src.text) - len(src.text.lstrip())] or " "
+        inserts[snoop] = [src.model_copy(update={"text": f"{indent}ip arp inspection trust",
+                                                 "warning": WARN_DAI_TRUST_DERIVED,
+                                                 "category": SyntaxCategory.STRUCTURAL})]
+    return _insert_after(lines, inserts) if inserts else lines
+
+
+def ensure_port_channel_no_shutdown(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Every `interface Port-channel<N>` block without `shutdown` / `no shutdown` gets ` no shutdown` after
+    its last command, so the bundle is not left administratively down. The added line is AI when the
+    header is AI (never deployed unreviewed), otherwise SYSTEM, with `WARN_CISCO_PORT_CHANNEL_NO_SHUT`."""
+    inserts: dict[int, list[RenderedLine]] = {}
+    for header, members in _interface_spans(lines):
+        head = lines[header]
+        if not _PORT_CHANNEL_HEADER.match(head.text.strip()):
+            continue
+        if any(_SHUTDOWN.match(lines[k].text.strip()) for k in members):
+            continue
+        provenance = Provenance.AI if head.provenance is Provenance.AI else SYSTEM
+        inserts[members[-1] if members else header] = [RenderedLine(
+            text=" no shutdown", provenance=provenance, category=SyntaxCategory.STRUCTURAL,
+            source_line=head.source_line, warning=WARN_CISCO_PORT_CHANNEL_NO_SHUT)]
+    return _insert_after(lines, inserts) if inserts else lines

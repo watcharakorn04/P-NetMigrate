@@ -6,7 +6,7 @@
 ระบบแปลงไฟล์ตั้งค่าอุปกรณ์เครือข่ายแบบสองทิศทาง **Cisco IOS / IOS-XE ⇄ Huawei VRP** สำหรับโปรโตคอล **IPv4**
 พัฒนาตามข้อเสนอโครงงานพิเศษ [`691114-ทก1`](691114-ทก1.md) (ทก.01) ซึ่งเป็นเอกสารอ้างอิงหลักของโครงงาน
 
-> **สถานะ:** พัฒนาครบทั้ง 8 โมดูลแล้ว (Milestone 1–5) และผ่านการทดสอบ `pytest` ทั้งหมด **1418 รายการ**
+> **สถานะ:** พัฒนาครบทั้ง 8 โมดูลแล้ว (Milestone 1–5) และผ่านการทดสอบ `pytest` ทั้งหมด **1471 รายการ**
 
 ---
 
@@ -96,19 +96,21 @@ raw text ─► strip_secrets ─► Parser (แยกตามผู้ผล�
 
 | ฟังก์ชัน (`app/core/renderers/cisco_iosxe.py`) | สิ่งที่ทำ |
 |---|---|
-| `normalize_huawei_leaks` | `sysname` → `hostname`; `interface range ... to ...` → รูปแบบขีด `-`; `interface Vlanif<id>` → `interface Vlan<id>`; `class-map match-or <name>` → `class-map match-any <name>`; `ip snmp mib-view <args>` → `snmp-server view <args>`; `ospf network <type>` ภายใน interface → `ip ospf network <type>` (`p2p` → `point-to-point`); `spanning-tree portfast enable/disable` → `[no] spanning-tree portfast`; `snmp-server engineID local` ที่ไม่มี engine ID แบบ hex → คอมเมนต์ให้ตรวจสอบพร้อม `WARN_CISCO_SNMP_ENGINE_ID` (Cisco ตอบ `% Incomplete command`) |
+| `normalize_huawei_leaks` | `sysname` → `hostname`; `interface range ... to ...` → รูปแบบขีด `-`; `interface Vlanif<id>` → `interface Vlan<id>`; `class-map match-or <name>` → `class-map match-any <name>`; `ip snmp mib-view <args>` → `snmp-server view <args>`; `ospf network <type>` ภายใน interface → `ip ospf network <type>` (`p2p` → `point-to-point`); `spanning-tree portfast enable/disable` → `[no] spanning-tree portfast`; `snmp-server engineID local` ที่ไม่มี engine ID แบบ hex → คอมเมนต์ให้ตรวจสอบพร้อม `WARN_CISCO_SNMP_ENGINE_ID` (Cisco ตอบ `% Incomplete command`); `ip dhcp snooping trust` / `ip arp inspection trust` ที่อยู่ในระดับ global (เป็นคำสั่งระดับ interface เท่านั้น) ถูกย้ายไปไว้ที่ `interface Port-channel` หรือพอร์ต trunk แรก (`WARN_CISCO_SNOOPING_TRUST_RELOCATED`) หรือเป็นคอมเมนต์ให้ตรวจสอบหากไม่มีพอร์ต uplink (`WARN_CISCO_SNOOPING_TRUST_GLOBAL`) และเมื่อมี `ip arp inspection vlan` ระบบเติม `ip arp inspection trust` ให้ทุก interface ที่มี `ip dhcp snooping trust` (`WARN_DAI_TRUST_DERIVED`) |
 | `hoist_nested_track` | ย้าย `track <id> interface <if> line-protocol` ที่ซ้อนอยู่ในบล็อก `interface` ออกมาเป็นคำสั่ง global ก่อนบล็อก `interface` นั้น |
 | `order_global_stp` | ย้ายบล็อก `spanning-tree mode ...` / `spanning-tree mst configuration` ไปไว้ก่อน interface แรก โดยย้าย `exit` ที่ปิดบล็อก `spanning-tree mst configuration` ไปพร้อมกัน ไม่ทิ้งไว้ท้ายไฟล์ |
 | `strip_stray_global_exit` | ลบ `exit` ที่อยู่ในระดับ Global Config (ไม่ได้อยู่ใน sub-mode ใด) เพราะจะหลุดจาก `(config)#` ไปที่ `#` และทำให้คำสั่งถัดไปหรือ `end` ขึ้น `% Invalid input detected` |
 | `guard_empty_policy_map` | เตือน `WARN_CISCO_EMPTY_POLICY_MAP` เฉพาะ `policy-map` ที่ถูกใช้แต่ไม่มี `class` จริง ๆ (ตรวจทุกบรรทัดในบล็อก ไม่ว่าจะเยื้องหรือไม่ มีคอมเมนต์หรือ `exit` คั่น) |
 | `guard_ip_ssh_server_enable`, `guard_orphan_login_authentication`, `guard_vlan_ip_verify_source` | เปลี่ยนคำสั่งที่ใช้ไม่ได้บน Cisco (`ip ssh server enable`, `login authentication` ที่ไม่มี AAA list, `ip verify source` ในบล็อก `vlan`) เป็นคอมเมนต์ให้ตรวจสอบ |
 | `propagate_port_channel_l2` | คัดลอก `switchport mode trunk` / native / allowed VLAN ของ `Port-channel` ไปยังพอร์ตสมาชิก (Cisco จะ suspend สมาชิกที่ตั้งค่าไม่ตรงกัน) |
+| `ensure_port_channel_no_shutdown` | เติม ` no shutdown` ให้ทุก `interface Port-channel<N>` ที่ไม่ได้ระบุ `shutdown`/`no shutdown` เพื่อไม่ให้ค้างสถานะ administratively down (ป้าย `ระบบสร้างขึ้นเอง` หรือ `มาจาก AI ต้องตรวจสอบก่อนใช้` หากหัวบล็อกมาจาก AI, `WARN_CISCO_PORT_CHANNEL_NO_SHUT`) |
 | `advise_cisco_deploy` | (เฉพาะ Huawei → Cisco) เพิ่มคำเตือนก่อน deploy: `switchport trunk encapsulation dot1q` บน Catalyst รุ่นเก่า, พอร์ต L2 ที่ไม่มี `switchport mode` (DTP `dynamic auto`) และเลขพอร์ตแบบ `0/0/x` |
 
 ### การตรวจแก้ขั้นสุดท้ายเมื่อปลายทางเป็น Huawei (ทุกโหมด รวมผลจาก AI)
 
 | ฟังก์ชัน (`app/core/renderers/huawei_vrp.py`) | สิ่งที่ทำ |
 |---|---|
+| `strip_premature_quit` | (ทำก่อน `close_views`) ลบ `quit` ที่ AI ใส่ไว้ทันทีหลังหัว `interface`, `port-group`, `user-interface`, `acl`, `ospf` หรือ `bgp` ก่อนคำสั่งในบล็อก (เกิดจากการแปล `!` ของ Cisco เป็น `quit`) และรวม `quit` ที่ซ้ำติดกันให้เหลือบรรทัดเดียว |
 | `close_views` | เติม `quit` ที่ขาดหลัง `interface`, `port-group`, `user-interface`, `radius-server template`, `hwtacacs-server template`, `stp region-configuration` และ `bgp <asn>` (ปิด `ipv4-family` ก่อน) |
 | `order_undo_portswitch`, `order_lacp_static`, `order_eth_trunk` | จัดให้ `undo portswitch` เป็นบรรทัดแรกของ interface, `mode lacp-static` เป็นคำสั่งแรกของ Eth-Trunk และแสดง Eth-Trunk ก่อนพอร์ตสมาชิก |
 | `guard_eth_trunk_members` | เปลี่ยนคำสั่ง L2 (`port link-type`, `port trunk ...`, `port default vlan`) ที่ AI ใส่ในพอร์ตสมาชิก Eth-Trunk เป็นคอมเมนต์ให้ตรวจสอบ |
@@ -116,7 +118,11 @@ raw text ─► strip_secrets ─► Parser (แยกตามผู้ผล�
 | `order_global_dhcp_snooping` | วาง `dhcp snooping enable` ส่วนกลาง (และคำแนะนำ `dhcp enable`) ก่อน interface ที่มี `dhcp snooping trusted` |
 | `advise_snmp_agent` | เขียนคอมเมนต์แนะนำ `# แนะนำ: snmp-agent …` หนึ่งครั้งก่อนบรรทัด `snmp-agent` แรก (ไม่สร้างคำสั่งเอง) |
 | `guard_invalid_ipv4` | เปลี่ยนคำสั่งที่มี IPv4 address/mask ผิด (octet > 255 เช่น `255.255.255.3255`) เป็นคอมเมนต์พร้อม `WARN_INVALID_IPV4` |
+| `guard_snmp_advanced_acl` | `snmp-agent group … acl 3000–3999` (Advanced ACL ซึ่ง Huawei VRP ไม่รับ) → เปลี่ยนเป็น Basic ACL หมายเลขที่ตรงกัน (เช่น 3000 → 2000) หากมีในไฟล์ (`WARN_SNMP_ACL_ADVANCED_REMAPPED`) มิฉะนั้นเป็นคอมเมนต์ให้ตรวจสอบ (`WARN_SNMP_ACL_ADVANCED`) |
 | `guard_snmp_acl_refs` | เตือน `WARN_SNMP_ACL_MISSING` เมื่อ `snmp-agent group v3 … acl <num>` อ้างถึง ACL ที่ไม่มีในผลลัพธ์ |
+| `fix_bare_vrrp_preempt` | `vrrp vrid <g> preempt-mode` ที่ไม่มี `timer delay`/`disable` (VRP แจ้ง `Error: Incomplete command`) → `vrrp vrid <g> preempt-mode timer delay 0` (`WARN_HUAWEI_VRRP_PREEMPT_DELAY`) |
+
+**ไม่เติมคำสั่งบันทึกเอง (ทั้งสองทิศทาง ทุกโหมด):** หากไฟล์ต้นทางไม่มีคำสั่งบันทึก `common.strip_unrequested_save` จะลบ `save` / `save force` (Huawei) และ `write memory` / `copy run start` (Cisco) ที่ AI เติมมาเองออกทั้งหมด
 
 ---
 
@@ -307,7 +313,7 @@ LLM_MODEL=gemini-2.5-flash
 .venv\Scripts\python -m pytest -q
 ```
 
-- ปัจจุบันผ่านการทดสอบทั้งหมด **1418 รายการ**
+- ปัจจุบันผ่านการทดสอบทั้งหมด **1471 รายการ**
 - `tests/conftest.py` สร้างไฟล์ SQLite ชั่วคราวแยกให้ทุกการทดสอบ ฐานข้อมูลจริง `netmigrate.db` **จะไม่ถูกแตะต้อง**
 - การทดสอบ AI ใช้ translator จำลอง ไม่เรียก LLM endpoint จริง
 - มีการทดสอบยืนยันว่าไม่มีข้อมูลลับรั่วไหล (ข้อความที่ส่ง AI, ไฟล์ผลลัพธ์รวมคอมเมนต์, แถวใน SQLite, payload สำหรับ deploy)
@@ -362,5 +368,6 @@ tests/
   test_*.py                 ชุดทดสอบ: secret stripper, prescan, กฎ Tier 1–3, AI/hybrid, batch, deploy,
                             history, inventory/hardware, topology/settings, web UI และการตรวจขั้นสุดท้าย
                             ฝั่ง Cisco (test_cisco_target_postprocessing.py), SNMPv3 (test_snmpv3_polish.py)
-                            และ Huawei AAA view (test_huawei_aaa_view.py)
+                            Huawei AAA view (test_huawei_aaa_view.py) และตัวตรวจขั้นสุดท้ายสองทิศทาง
+                            สำหรับ ai_only / hybrid (test_bidirectional_guardrails.py)
 ```

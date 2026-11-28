@@ -275,6 +275,30 @@ WARN_DAI_TRUST_DERIVED = (
     "แยกต่างหาก มิฉะนั้น ARP จากพอร์ต uplink จะถูกทิ้ง — ระบบแปลงจากบรรทัด dhcp snooping trusted กรุณาตรวจสอบ "
     "/ Huawei DAI trusts 'dhcp snooping trusted' ports; Cisco needs 'ip arp inspection trust' on them"
 )
+WARN_HUAWEI_VRRP_PREEMPT_DELAY = (
+    "Huawei VRP: vrrp vrid <g> preempt-mode ต้องตามด้วย timer delay <วินาที> หรือ disable มิฉะนั้นจะแจ้ง "
+    "Error: Incomplete command — ระบบเติม timer delay 0 (ค่าเริ่มต้นของ VRP คือ preempt ทันที) กรุณาตรวจสอบ"
+)
+WARN_SNMP_ACL_ADVANCED_REMAPPED = (
+    "snmp-agent group อ้างถึง Advanced ACL (3000–3999) ซึ่ง Huawei VRP ไม่รับ — ระบบเปลี่ยนเป็น Basic ACL "
+    "หมายเลขที่ตรงกัน (เช่น 3000 → 2000) ที่ประกาศไว้ในไฟล์ กรุณาตรวจสอบว่ากฎของ Basic ACL ตรงกับเจตนาเดิม"
+)
+WARN_SNMP_ACL_ADVANCED = (
+    "ตัดออก: snmp-agent group อ้างถึง Advanced ACL (3000–3999) ซึ่ง Huawei VRP ไม่รับ และไม่มี Basic ACL "
+    "หมายเลขที่ตรงกัน (2000–2999) ในไฟล์ — ต้องสร้าง Basic ACL แล้วตั้ง snmp-agent group ใหม่เอง"
+)
+WARN_CISCO_SNOOPING_TRUST_RELOCATED = (
+    "Cisco: ip dhcp snooping trust / ip arp inspection trust เป็นคำสั่งระดับ interface เท่านั้น (ไม่มีใน global) "
+    "— ระบบย้ายไปไว้ที่ interface uplink (Port-channel / trunk) กรุณาตรวจสอบว่าเป็นพอร์ต uplink ที่ถูกต้อง"
+)
+WARN_CISCO_SNOOPING_TRUST_GLOBAL = (
+    "ตัดออก: ip dhcp snooping trust / ip arp inspection trust เป็นคำสั่งระดับ interface เท่านั้น "
+    "(ใน global config จะได้ % Invalid input detected) — ให้สั่งที่ interface uplink เอง"
+)
+WARN_CISCO_PORT_CHANNEL_NO_SHUT = (
+    "Cisco: ระบบเติม no shutdown ให้ interface Port-channel เพื่อไม่ให้ค้างสถานะ administratively down "
+    "(ต้นทางไม่ได้ระบุ shutdown) กรุณาตรวจสอบ"
+)
 WARN_CISCO_VLAN_IP_VERIFY = (
     "Cisco: ip verify source ใช้ได้เฉพาะใน interface ไม่มีใน vlan <id> mode (% Invalid input detected) "
     "— ตัดออกเป็นความเห็นให้ตรวจสอบ ให้สั่ง ip verify source ที่พอร์ต access ของ VLAN นี้แทน "
@@ -299,6 +323,22 @@ ADVISORY_SNMPV3_USER = (
     "(ระบบตัดบัญชีผู้ใช้ SNMPv3 ออกเพื่อความปลอดภัย และไม่สร้างให้เอง)"
 )
 _SNMPV3_GROUP = re.compile(r"^(?:snmp-server\s+group\s+\S+\s+v3|snmp-agent\s+group\s+v3)\b", re.IGNORECASE)
+
+# Save commands per target vendor (Huawei `save [force]`, Cisco `write [memory]` / `copy run start`).
+_SAVE_COMMAND = {
+    Vendor.HUAWEI_VRP: re.compile(r"^save(?:\s+force)?$", re.IGNORECASE),
+    Vendor.CISCO_IOS_XE: re.compile(
+        r"^(?:do\s+)?(?:wr(?:ite)?(?:\s+mem(?:ory)?)?|copy\s+run(?:ning-config)?\s+start(?:up-config)?)$",
+        re.IGNORECASE),
+}
+
+
+def strip_unrequested_save(lines: list[RenderedLine], vendor: Vendor) -> list[RenderedLine]:
+    """No auto-fill: a `save` / `save force` (Huawei) or `write memory` / `copy run start` (Cisco) command
+    is kept only when the SOURCE had a save command. Call this only when it did not: every such command
+    (AI-injected, any mode) is removed. Saving is a deliberate admin action, never added by the system."""
+    pattern = _SAVE_COMMAND[vendor]
+    return [l for l in lines if l.is_comment or not pattern.match(l.text.strip())]
 
 
 def advise_snmpv3_users(lines: list[RenderedLine], vendor: Vendor) -> list[RenderedLine]:

@@ -28,6 +28,7 @@ from app.core.renderers import render_config
 from app.core.renderers.cisco_iosxe import (
     normalize_huawei_leaks,
     advise_cisco_deploy,
+    ensure_port_channel_no_shutdown,
     guard_ip_ssh_server_enable,
     guard_empty_policy_map,
     guard_orphan_login_authentication,
@@ -43,17 +44,28 @@ from app.core.renderers.common import (
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
     WARN_CISCO_SNMP_ENGINE_ID,
     WARN_CISCO_VLAN_IP_VERIFY,
+    WARN_CISCO_PORT_CHANNEL_NO_SHUT,
+    WARN_CISCO_SNOOPING_TRUST_GLOBAL,
+    WARN_CISCO_SNOOPING_TRUST_RELOCATED,
+    WARN_DAI_TRUST_DERIVED,
+    WARN_HUAWEI_VRRP_PREEMPT_DELAY,
     WARN_SNMPV3_USER_MANUAL,
     advise_snmpv3_users,
+    strip_unrequested_save,
     WARN_INVALID_IPV4,
     WARN_PORT_CHANNEL_MEMBER_L2,
+    WARN_SNMP_ACL_ADVANCED,
+    WARN_SNMP_ACL_ADVANCED_REMAPPED,
     WARN_SNMP_ACL_MISSING,
     WARN_TWO_TUPLE_PORTS,
 )
 from app.core.renderers.huawei_vrp import (
     advise_snmp_agent,
     close_views,
+    fix_bare_vrrp_preempt,
     guard_snmp_acl_refs,
+    guard_snmp_advanced_acl,
+    strip_premature_quit,
     dedupe_ospf_router_id,
     guard_eth_trunk_members,
     guard_invalid_ipv4,
@@ -583,28 +595,29 @@ def _convert_selected(
 
 def _finalize(result: ConversionResult) -> ConversionResult:
     """Final assembly checks that hold for every mode (rule, hybrid, ai_only, user-selected)."""
+    if "save" not in result.ir.field_lines:
+        # No auto-fill: a save command survives only when the source had one (any mode).
+        result.lines = strip_unrequested_save(result.lines, result.target_vendor)
     if result.target_vendor is Vendor.HUAWEI_VRP:
-        lines = order_eth_trunk(order_global_dhcp_snooping(close_views(result.lines)))
+        lines = order_eth_trunk(order_global_dhcp_snooping(close_views(strip_premature_quit(result.lines))))
         lines = guard_eth_trunk_members(dedupe_ospf_router_id(order_lacp_static(order_undo_portswitch(lines))))
-        lines = guard_snmp_acl_refs(guard_invalid_ipv4(advise_snmp_agent(lines)))
-        lines = advise_snmpv3_users(lines, Vendor.HUAWEI_VRP)
+        lines = guard_snmp_acl_refs(guard_snmp_advanced_acl(guard_invalid_ipv4(advise_snmp_agent(lines))))
+        lines = advise_snmpv3_users(fix_bare_vrrp_preempt(lines), Vendor.HUAWEI_VRP)
         result.lines = lines
-        if any(l.warning == WARN_SNMPV3_USER_MANUAL for l in lines) and WARN_SNMPV3_USER_MANUAL not in result.warnings:
-            result.warnings.append(WARN_SNMPV3_USER_MANUAL)
-        if any(l.warning == WARN_INVALID_IPV4 for l in lines) and WARN_INVALID_IPV4 not in result.warnings:
-            result.warnings.append(WARN_INVALID_IPV4)
-        if (any(WARN_SNMP_ACL_MISSING in (l.warning or "") for l in lines)
-                and WARN_SNMP_ACL_MISSING not in result.warnings):
-            result.warnings.append(WARN_SNMP_ACL_MISSING)
+        for warn in (WARN_SNMPV3_USER_MANUAL, WARN_INVALID_IPV4, WARN_SNMP_ACL_MISSING, WARN_SNMP_ACL_ADVANCED,
+                     WARN_SNMP_ACL_ADVANCED_REMAPPED, WARN_HUAWEI_VRRP_PREEMPT_DELAY):
+            if any(warn in (l.warning or "") for l in lines) and warn not in result.warnings:
+                result.warnings.append(warn)
     elif result.target_vendor is Vendor.CISCO_IOS_XE:
         lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(normalize_huawei_leaks(result.lines)))
-        lines = propagate_port_channel_l2(hoist_nested_track(lines))
+        lines = ensure_port_channel_no_shutdown(propagate_port_channel_l2(hoist_nested_track(lines)))
         lines = strip_stray_global_exit(order_global_stp(guard_vlan_ip_verify_source(lines)))
         lines = advise_snmpv3_users(guard_empty_policy_map(lines), Vendor.CISCO_IOS_XE)
         result.lines = lines
         for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2,
                      WARN_CISCO_VLAN_IP_VERIFY, WARN_CISCO_EMPTY_POLICY_MAP, WARN_SNMPV3_USER_MANUAL,
-                     WARN_CISCO_SNMP_ENGINE_ID):
+                     WARN_CISCO_SNMP_ENGINE_ID, WARN_CISCO_SNOOPING_TRUST_RELOCATED,
+                     WARN_CISCO_SNOOPING_TRUST_GLOBAL, WARN_CISCO_PORT_CHANNEL_NO_SHUT, WARN_DAI_TRUST_DERIVED):
             if any(l.warning == warn for l in lines) and warn not in result.warnings:
                 result.warnings.append(warn)
         if result.source_vendor is Vendor.HUAWEI_VRP:

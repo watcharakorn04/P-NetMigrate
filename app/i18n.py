@@ -288,6 +288,23 @@ _EXACT: dict[str, str] = {
     R.WARN_CISCO_NO_SSH_SERVER_ENABLE: "Removed: Cisco IOS/IOS-XE has no ip ssh server enable command — SSH starts "
                                        "by itself once ip domain name and an RSA key (crypto key generate rsa) "
                                        "exist (optionally ip ssh version 2); configure it on the target device",
+    R.WARN_HUAWEI_VRRP_PREEMPT_DELAY: "Huawei VRP: vrrp vrid <g> preempt-mode needs timer delay <seconds> or disable, "
+                                      "otherwise VRP reports Error: Incomplete command — timer delay 0 was added "
+                                      "(VRP default: preempt immediately); please check",
+    R.WARN_SNMP_ACL_ADVANCED_REMAPPED: "snmp-agent group referenced an Advanced ACL (3000–3999), which Huawei VRP "
+                                       "rejects — it was changed to the matching Basic ACL (e.g., 3000 → 2000) "
+                                       "defined in the file; check that the Basic ACL rules match the intent",
+    R.WARN_SNMP_ACL_ADVANCED: "Removed: snmp-agent group referenced an Advanced ACL (3000–3999), which Huawei VRP "
+                              "rejects, and no matching Basic ACL (2000–2999) is in the file — create a Basic ACL "
+                              "and configure the snmp-agent group manually",
+    R.WARN_CISCO_SNOOPING_TRUST_RELOCATED: "Cisco: ip dhcp snooping trust / ip arp inspection trust are "
+                                           "interface-level commands only (not global) — moved to the uplink "
+                                           "interface (Port-channel / trunk); check that it is the right uplink",
+    R.WARN_CISCO_SNOOPING_TRUST_GLOBAL: "Removed: ip dhcp snooping trust / ip arp inspection trust are "
+                                        "interface-level commands only (global config gives % Invalid input "
+                                        "detected) — configure them on the uplink interface manually",
+    R.WARN_CISCO_PORT_CHANNEL_NO_SHUT: "Cisco: no shutdown was added to interface Port-channel so it is not left "
+                                       "administratively down (the source did not say shutdown); please check",
     R.WARN_CISCO_SNMP_ENGINE_ID: "Removed: snmp-server engineID local needs a hexadecimal engine ID, otherwise Cisco "
                                  "reports % Incomplete command — Cisco IOS-XE generates the local engine ID by "
                                  "itself once snmp-server group ... v3 is configured, so this command is not needed",
