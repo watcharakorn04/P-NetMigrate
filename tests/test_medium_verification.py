@@ -573,8 +573,11 @@ class TestHuaweiPromptConstraints:
 
     def test_cisco_target_has_none_of_them(self):
         prompt = _system_prompt(H, C)
-        for needle in ("rsa local-key-pair", "compatible-ssh1x", "max-mac-num", "stp bpdu-protection",
-                       "dhcp snooping enable"):
+        # Huawei-target instructions only: the Cisco prompt names Huawei *source* commands
+        # (e.g. "Huawei 'ssh server compatible-ssh1x disable' -> 'ip ssh version 2'").
+        for needle in ("rsa local-key-pair", "-> 'ssh server compatible-ssh1x disable'", "max-mac-num",
+                       "Emit 'stp bpdu-protection' ONLY at global system-view level",
+                       "Never emit the global form 'dhcp snooping enable vlan ...'"):
             assert needle not in prompt
 
 

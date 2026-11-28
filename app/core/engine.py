@@ -28,11 +28,13 @@ from app.core.renderers.cisco_iosxe import (
     advise_cisco_deploy,
     guard_ip_ssh_server_enable,
     guard_orphan_login_authentication,
+    propagate_port_channel_l2,
 )
 from app.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
     WARN_INVALID_IPV4,
+    WARN_PORT_CHANNEL_MEMBER_L2,
     WARN_SNMP_ACL_MISSING,
     WARN_TWO_TUPLE_PORTS,
 )
@@ -567,8 +569,9 @@ def _finalize(result: ConversionResult) -> ConversionResult:
             result.warnings.append(WARN_SNMP_ACL_MISSING)
     elif result.target_vendor is Vendor.CISCO_IOS_XE:
         lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(result.lines))
+        lines = propagate_port_channel_l2(lines)
         result.lines = lines
-        for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING):
+        for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2):
             if any(l.warning == warn for l in lines) and warn not in result.warnings:
                 result.warnings.append(warn)
         if result.source_vendor is Vendor.HUAWEI_VRP:

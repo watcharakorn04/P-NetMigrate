@@ -317,8 +317,20 @@ _EXACT: dict[str, str] = {
                             "equivalent) and a DHCP snooping binding table — the system does not guess where to "
                             "enable it; configure it manually on the target device",
     T2.REASON_STP_ROOT_NO_VLANS: "Intentionally not converted: Cisco needs a VLAN list in spanning-tree vlan <list> "
-                                 "root, but Huawei stp root has none — the system does not guess the VLANs; "
-                                 "configure it manually",
+                                 "root, but Huawei stp root has none and the source declares no VLANs — the "
+                                 "system does not guess the VLANs; configure it manually",
+    R.WARN_STP_ROOT_PVST_VLANS: "Huawei stp root applies to the single spanning tree of every VLAN, but Cisco PVST+ "
+                                "needs a VLAN list — the system used every VLAN declared in the source; add VLAN 1 or "
+                                "VLANs created later to spanning-tree vlan <list> root yourself",
+    R.WARN_CISCO_ACCESS_MODE_ADDED: "Cisco rejects switchport port-security / switchport voice vlan on a dynamic (DTP) "
+                                    "port (% ... is a dynamic port), so the system wrote switchport mode access "
+                                    "(Huawei has no DTP); please check",
+    R.WARN_PORT_CHANNEL_MEMBER_L2: "The switchport trunk settings of interface Port-channel were copied to this member "
+                                   "port — Cisco suspends LACP members whose Layer 2 settings differ from the "
+                                   "Port-channel",
+    T1V.REASON_VOICE_HYBRID_ABSORBED: "Cisco carries the voice VLAN (tagged) and the data VLAN (untagged) on an access "
+                                      "port natively with switchport voice vlan and switchport access vlan — no "
+                                      "trunk / allowed VLAN command is needed",
     R.WARN_STP_ROOT_SINGLE_INSTANCE: "Huawei stp mode rstp runs a single spanning-tree instance for all VLANs, so there "
                                      "is no vlan parameter — stp root applies to every VLAN, not only the VLANs in the "
                                      "source (with MSTP use stp instance <id> root primary instead); check the topology",

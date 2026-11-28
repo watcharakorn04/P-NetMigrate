@@ -11,8 +11,11 @@ from app.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
     WARN_CISCO_DTP_DEFAULT,
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
+    WARN_CISCO_ACCESS_MODE_ADDED,
     WARN_CISCO_PORT_NUMBERING,
     WARN_CISCO_TRUNK_ENCAP,
+    WARN_PORT_CHANNEL_MEMBER_L2,
+    WARN_STP_ROOT_PVST_VLANS,
     WARN_WRITE_MEMORY,
     WARN_STP_EDGE_DEFAULT,
     WARN_STP_RSTP,
@@ -127,6 +130,25 @@ def _render_fhrp(w: LineWriter, iface: InterfaceIR, objects: dict[tuple[str, str
             w.cmd(text, T, src, WARN_CISCO_VRRP if word == "vrrp" and i == 0 else None)
 
 
+_PORT_SECURITY_ATTRS = ("port_security", "port_security_max", "port_security_action", "port_security_sticky")
+_UNRESOLVED_MODE = re.compile(r"^port\s+(link-type|hybrid|trunk)\b", re.IGNORECASE)
+
+
+def _access_mode_source(iface: InterfaceIR) -> Optional[int]:
+    """Source line of the voice VLAN / port-security setting that requires `switchport mode access`
+    on Cisco (`% ... is a dynamic port` otherwise); None when no access mode is needed or the
+    port's mode is left for review (routed, member, virtual, unconverted link-type / hybrid lines)."""
+    if iface.port_mode or iface.routed or iface.is_virtual or iface.channel_group is not None:
+        return None
+    if any(n.provenance is Provenance.UNCONVERTED and _UNRESOLVED_MODE.match(n.text) for n in iface.notes):
+        return None
+    fl = iface.field_lines
+    for attr in ("voice_vlan", *_PORT_SECURITY_ATTRS):
+        if getattr(iface, attr) not in (None, False) and attr in fl:
+            return fl[attr]
+    return None
+
+
 def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR, objects=None) -> None:
     name = display_name(iface.ref, C)
     fl = iface.field_lines
@@ -143,6 +165,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR, obj
         w.cmd(f" encapsulation {iface.link_protocol}", D, fl.get("link_protocol"), warn)
     if iface.port_mode:
         w.cmd(f" switchport mode {iface.port_mode}", D, fl.get("port_mode"), trunk_warning(iface, name))
+    elif (src := _access_mode_source(iface)) is not None:
+        w.cmd(" switchport mode access", S, src, WARN_CISCO_ACCESS_MODE_ADDED)
     if iface.access_vlan is not None:
         w.cmd(f" switchport access vlan {iface.access_vlan}", D, fl.get("access_vlan"))
     if iface.voice_vlan is not None:
@@ -325,7 +349,8 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
         w.cmd("spanning-tree portfast default", D, ir.field_lines.get("stp_edge_default"), WARN_STP_EDGE_DEFAULT)
     if ir.stp_root and ir.stp_root_vlans:
         vlans = format_cisco_vlan_list(ir.stp_root_vlans)
-        w.cmd(f"spanning-tree vlan {vlans} root {ir.stp_root}", T, ir.field_lines.get("stp_root"))
+        warn = WARN_STP_ROOT_PVST_VLANS if ir.source_vendor is Vendor.HUAWEI_VRP else None
+        w.cmd(f"spanning-tree vlan {vlans} root {ir.stp_root}", T, ir.field_lines.get("stp_root"), warn)
     for banner in ir.banners:
         render_banner(w, banner)
     w.separator()
@@ -517,3 +542,79 @@ def advise_cisco_deploy(lines: list[RenderedLine]) -> list[str]:
             routed = True
     close()
     return warnings
+
+
+# Port-channel L2 trunk settings that every LACP member must repeat (Cisco suspends a member whose
+# switchport settings differ from its Port-channel).
+_PORT_CHANNEL_HEADER = re.compile(r"^interface\s+port-channel\s*(\d+)$", re.IGNORECASE)
+_CHANNEL_GROUP = re.compile(r"^channel-group\s+(\d+)\s+mode\b", re.IGNORECASE)
+_MEMBER_TRUNK_L2 = (
+    ("mode", re.compile(r"^switchport\s+mode\s+trunk$", re.IGNORECASE), re.compile(r"^switchport\s+mode\b", re.IGNORECASE)),
+    ("native", re.compile(r"^switchport\s+trunk\s+native\s+vlan\s+\d+$", re.IGNORECASE),
+     re.compile(r"^switchport\s+trunk\s+native\b", re.IGNORECASE)),
+    ("allowed", re.compile(r"^switchport\s+trunk\s+allowed\s+vlan\s+\S.*$", re.IGNORECASE),
+     re.compile(r"^switchport\s+trunk\s+allowed\b", re.IGNORECASE)),
+)
+
+
+def _top_level_blocks(lines: list[RenderedLine]) -> list[tuple[int, int]]:
+    """(start, end) index ranges of top-level command blocks (comments stay in the open block)."""
+    starts = [i for i, l in enumerate(lines) if not l.is_comment and l.text.strip() and not l.text[:1].isspace()]
+    return [(s, starts[n + 1] if n + 1 < len(starts) else len(lines)) for n, s in enumerate(starts)]
+
+
+def propagate_port_channel_l2(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Copy `switchport mode trunk` (+ `switchport trunk native vlan` / `switchport trunk allowed vlan`)
+    from `interface Port-channel<id>` into every member block (`interface` or `interface range`)
+    with `channel-group <id> mode ...`, right before the channel-group line. The copy keeps the
+    Port-channel line's provenance (an AI line stays "มาจาก AI ต้องตรวจสอบก่อนใช้"); a setting
+    the member already states is left alone. Runs in every mode, so it also fixes AI output."""
+    blocks = _top_level_blocks(lines)
+    trunks: dict[str, dict[str, RenderedLine]] = {}
+    for start, end in blocks:
+        m = _PORT_CHANNEL_HEADER.match(lines[start].text.strip())
+        if not m:
+            continue
+        found: dict[str, RenderedLine] = {}
+        for line in lines[start + 1:end]:
+            for key, pattern, _ in _MEMBER_TRUNK_L2:
+                if not line.is_comment and pattern.match(line.text.strip()):
+                    found.setdefault(key, line)
+        if "mode" in found:
+            trunks[str(int(m[1]))] = found
+    if not trunks:
+        return lines
+
+    inserts: dict[int, list[RenderedLine]] = {}
+    for start, end in blocks:
+        header = lines[start].text.strip()
+        if not header.lower().startswith("interface") or _PORT_CHANNEL_HEADER.match(header):
+            continue
+        body = [(i, l) for i, l in enumerate(lines[start + 1:end], start + 1) if not l.is_comment]
+        group = next(((i, m) for i, l in body if (m := _CHANNEL_GROUP.match(l.text.strip()))), None)
+        if group is None or str(int(group[1][1])) not in trunks:
+            continue
+        index, _ = group
+        source = trunks[str(int(group[1][1]))]
+        indent = lines[index].text[: len(lines[index].text) - len(lines[index].text.lstrip())] or " "
+        copies: list[RenderedLine] = []
+        for key, _, present in _MEMBER_TRUNK_L2:
+            if key not in source or any(present.match(l.text.strip()) for _, l in body):
+                continue
+            pc_line = source[key]
+            copies.append(RenderedLine(
+                text=f"{indent}{pc_line.text.strip()}",
+                provenance=pc_line.provenance,
+                category=SyntaxCategory.STRUCTURAL,
+                source_line=pc_line.source_line,
+                warning=None if copies else WARN_PORT_CHANNEL_MEMBER_L2,
+            ))
+        if copies:
+            inserts[index] = copies
+    if not inserts:
+        return lines
+    out: list[RenderedLine] = []
+    for i, line in enumerate(lines):
+        out.extend(inserts.get(i, ()))
+        out.append(line)
+    return out

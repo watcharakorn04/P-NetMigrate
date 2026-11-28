@@ -253,6 +253,18 @@ WARN_CISCO_PORT_NUMBERING = (
     "ระบบคงหมายเลขพอร์ตแบบ 3 หลักตามต้นฉบับ (เช่น 0/0/1) — กรุณาตรวจสอบรูปแบบ slot/subslot/port "
     "ให้ตรงกับรุ่นอุปกรณ์ Cisco ปลายทาง (เช่น 0/1, 1/0/1 หรือ 0/0/1) ก่อนนำไปใช้งาน"
 )
+WARN_STP_ROOT_PVST_VLANS = (
+    "Huawei stp root ใช้กับ Spanning Tree เดียวของทุก VLAN แต่ Cisco PVST+ ต้องระบุ VLAN — ระบบใส่ทุก VLAN "
+    "ที่ประกาศในไฟล์ต้นทาง ส่วน VLAN 1 หรือ VLAN ที่สร้างภายหลังต้องเพิ่มใน spanning-tree vlan <list> root เอง"
+)
+WARN_CISCO_ACCESS_MODE_ADDED = (
+    "Cisco ปฏิเสธ switchport port-security / switchport voice vlan บนพอร์ตที่ยังเป็น dynamic (DTP) "
+    "(% ... is a dynamic port) — ระบบจึงเขียน switchport mode access ให้ ซึ่ง Huawei ไม่มี DTP อยู่แล้ว กรุณาตรวจสอบ"
+)
+WARN_PORT_CHANNEL_MEMBER_L2 = (
+    "คัดลอกค่า switchport trunk จาก interface Port-channel มาไว้ที่พอร์ตสมาชิก — Cisco จะ suspend "
+    "พอร์ตสมาชิก LACP ที่ค่า Layer 2 ไม่ตรงกับ Port-channel"
+)
 
 
 WARN_BANNER_MOTD_SHELL = (

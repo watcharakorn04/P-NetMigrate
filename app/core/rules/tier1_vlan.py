@@ -32,8 +32,16 @@
   switchport voice vlan <id>              <-> voice-vlan <id> enable             (D; renderer warns that
                                               access + voice needs a Huawei hybrid port)
 
+Huawei voice VLAN hybrid port -> Cisco access port (S, the inverse of the Cisco -> Huawei
+hybrid normalization), only when every hybrid line fits the voice pattern:
+  port link-type hybrid                    -> switchport mode access
+  port hybrid pvid vlan <pvid>             -> switchport access vlan <pvid>
+  port hybrid untagged vlan <pvid>         -> "ไม่ต้องใช้คำสั่งนี้" (REASON_VOICE_HYBRID_ABSORBED)
+  port hybrid tagged vlan <voice_id>       -> "ไม่ต้องใช้คำสั่งนี้" (REASON_VOICE_HYBRID_ABSORBED)
+  (with `voice-vlan <voice_id> enable` -> switchport voice vlan <voice_id>)
+
 Intentionally unconverted (§2.3.2 item 7): `vlan 10,20` followed by `name X`,
-`port trunk allow-pass vlan all`, `port link-type hybrid`.
+`port trunk allow-pass vlan all`, `port link-type hybrid` (outside the voice VLAN pattern above).
 """
 
 from __future__ import annotations
@@ -50,6 +58,7 @@ from app.core.rules.base import (
     Block,
     BlockHandler,
     Line,
+    LineKind,
     ParseContext,
     apply_child_rules,
     compile_rules,
@@ -82,6 +91,10 @@ REASON_BPDUGUARD_INTERFACE = (
 REASON_STORM_FRACTION = reason_intentional(
     "Huawei รับค่า storm-control แบบเปอร์เซ็นต์เป็นจำนวนเต็มเท่านั้น ระบบไม่ปัดเศษค่าให้ "
     "กรุณาระบุเป็นจำนวนเต็ม (1–100) แล้วแปลงใหม่"
+)
+REASON_VOICE_HYBRID_ABSORBED = (
+    "Cisco รองรับ Voice VLAN (tagged) และ Data VLAN (untagged) บนพอร์ต access ได้เองด้วย "
+    "switchport voice vlan และ switchport access vlan — ไม่ต้องใช้คำสั่ง trunk / allowed VLAN"
 )
 MAX_PORT_SECURITY_MACS = 4096
 _PORT_SECURITY_ACTION = {"protect": "protect", "restrict": "restrict", "shutdown": "shutdown", "error-down": "shutdown"}
@@ -338,6 +351,63 @@ def _voice_vlan(m, line, ctx, iface):
     ctx.rule(line, D)
 
 
+def _hybrid_line(kind: str):
+    """Huawei hybrid-port lines stay "แปลงไม่ได้" unless the voice VLAN finalizer absorbs them."""
+    reason = REASON_HYBRID if kind == "link" else REASON_NO_RULE
+
+    def fn(m, line, ctx, iface):
+        records: dict[int, dict] = ctx.data.setdefault("huawei_hybrid", {})
+        record = records.setdefault(id(iface), {"iface": iface, "lines": []})
+        record["lines"].append((kind, m[1] if m.lastindex else None, line))
+        ctx.unconverted(line, reason, iface.notes)
+        ctx.add_finalizer(_finalize_voice_hybrid)
+
+    return fn
+
+
+def _promote(ctx: ParseContext, iface: InterfaceIR, line: Line, kind: LineKind, reason: Optional[str] = None) -> None:
+    """Re-label an unconverted hybrid line (finalizer only)."""
+    iface.notes = [n for n in iface.notes if n.source_line != line.no]
+    if kind is LineKind.NOT_NEEDED:
+        ctx.not_needed(line, reason or "", iface.notes)
+        iface.notes.sort(key=lambda n: n.source_line)
+    else:
+        ctx.rule(line, SyntaxCategory.STRUCTURAL)
+
+
+def _finalize_voice_hybrid(ctx: ParseContext) -> None:
+    """A Huawei voice port (`voice-vlan <v> enable`) whose hybrid lines are exactly
+    `port link-type hybrid` / `port hybrid pvid vlan <p>` / `port hybrid untagged vlan <p>` /
+    `port hybrid tagged vlan <v>` is a Cisco access port with a voice VLAN (see module docstring).
+    Anything else (extra VLANs, trunk / default VLAN set too) stays "แปลงไม่ได้" for review."""
+    for record in ctx.data.get("huawei_hybrid", {}).values():
+        iface: InterfaceIR = record["iface"]
+        voice = iface.voice_vlan
+        if voice is None or iface.port_mode is not None:
+            continue
+        lines = record["lines"]
+        pvids = [_valid([int(v)]) for k, v, _ in lines if k == "pvid"]
+        if any(p is None for p in pvids) or len({p[0] for p in pvids}) > 1:
+            continue
+        pvid = pvids[0][0] if pvids else None
+        if pvid is not None and iface.access_vlan not in (None, pvid):
+            continue
+        expected = {"tagged": voice, "untagged": pvid}
+        if not all(k in ("link", "pvid") or parse_huawei_vlan_list(v) == [expected[k]] for k, v, _ in lines):
+            continue
+        ctx.current_rule = "huawei_voice_hybrid"
+        for kind, _, line in lines:
+            if kind == "link":
+                _set(iface, "port_mode", "access", line)
+                _promote(ctx, iface, line, LineKind.RULE)
+            elif kind == "pvid":
+                _set(iface, "access_vlan", pvid, line)
+                _promote(ctx, iface, line, LineKind.RULE)
+            else:
+                _promote(ctx, iface, line, LineKind.NOT_NEEDED, REASON_VOICE_HYBRID_ABSORBED)
+        ctx.current_rule = None
+
+
 _PERCENT = re.compile(r"(\d{1,3})(?:\.(\d+))?")
 
 
@@ -405,7 +475,10 @@ CISCO_SWITCHPORT_RULES = compile_rules(
 HUAWEI_SWITCHPORT_RULES = compile_rules(
     [
         (r"^port\s+link-type\s+(access|trunk)$", _mode),
-        (r"^port\s+link-type\s+hybrid$", _unconverted(REASON_HYBRID)),
+        (r"^port\s+link-type\s+hybrid$", _hybrid_line("link")),
+        (r"^port\s+hybrid\s+pvid\s+vlan\s+(\d+)$", _hybrid_line("pvid")),
+        (r"^port\s+hybrid\s+tagged\s+vlan\s+((?:\d+|to|\s)+)$", _hybrid_line("tagged")),
+        (r"^port\s+hybrid\s+untagged\s+vlan\s+((?:\d+|to|\s)+)$", _hybrid_line("untagged")),
         (r"^port\s+default\s+vlan\s+(\d+)$", _access_vlan),
         (r"^port\s+trunk\s+allow-pass\s+vlan\s+all$", _unconverted(REASON_ALLOW_ALL)),
         (r"^port\s+trunk\s+allow-pass\s+vlan\s+((?:\d+|to|\s)+)$", _trunk_list(parse_huawei_vlan_list, True)),

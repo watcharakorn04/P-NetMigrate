@@ -208,8 +208,9 @@ class TestEtherChannel:
                "interface GigabitEthernet0/0/1\n eth-trunk 1\n")
         result = h2c(src)
         assert has_cmd(result, "interface Port-channel1")
+        # The member repeats the Port-channel trunk mode (Cisco suspends mismatched LACP members).
         assert block(result, "interface GigabitEthernet0/0/1") == [
-            "interface GigabitEthernet0/0/1", " channel-group 1 mode active"]
+            "interface GigabitEthernet0/0/1", " switchport mode trunk", " channel-group 1 mode active"]
         assert not result.unconverted_items
 
     def test_huawei_manual_trunk_to_cisco_mode_on(self):
@@ -625,8 +626,11 @@ class TestPromptAclWildcard:
 class TestCiscoTargetPrompt:
     def test_has_no_huawei_enterprise_constraints(self):
         prompt = _system_prompt(H, C)
-        for needle in ("undo ssh server", "lacp-static", "stp root", "min-rate percent", "voice-vlan",
-                       "silent-interface all", "vrrp vrid", "info-center loghost source", "bfd track"):
+        # Huawei-target instructions only: the Cisco prompt may name Huawei *source* commands
+        # (e.g. "Huawei 'stp root primary' -> 'spanning-tree vlan <vlan_list> root primary'").
+        for needle in ("undo ssh server", "lacp-static", "-> 'stp root primary'", "min-rate percent",
+                       "-> 'voice-vlan <vid> enable'", "silent-interface all", "vrrp vrid",
+                       "info-center loghost source", "bfd track"):
             assert needle not in prompt
 
 

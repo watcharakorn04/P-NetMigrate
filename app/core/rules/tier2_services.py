@@ -56,9 +56,12 @@ Global STP (system view, with a semantics warning in the renderer):
                                      -> stp root primary|secondary (T; no VLAN parameter — single RSTP
                                         instance, renderer warns; when both roles appear only
                                         `stp root primary` is kept, every secondary line is
-                                        intentionally "แปลงไม่ได้" (MSTP needed for per-VLAN roots);
-                                        Huawei -> Cisco stays "แปลงไม่ได้"
-                                        because Cisco needs a VLAN list the system will not guess)
+                                        intentionally "แปลงไม่ได้" (MSTP needed for per-VLAN roots)
+  stp root primary|secondary         -> spanning-tree vlan <declared VLANs> root primary|secondary
+                                        (T; Huawei's single instance covers every VLAN, so <list> is
+                                        every VLAN declared in the source, with a warning; no declared
+                                        VLAN -> intentionally "แปลงไม่ได้", never a bare
+                                        `spanning-tree root ...`)
 
 Syslog source (D): logging source-interface <if> <-> info-center loghost source <if>
                    (never `info-center source <if>`, which configures log channels)
@@ -590,8 +593,8 @@ REASON_STP_ROOT_CONFLICT = reason_intentional(
     "ถ้าต้องการแยก root ตาม VLAN ต้องใช้ stp mode mstp (stp instance <id> root primary|secondary) แล้วตั้งค่าเอง"
 )
 REASON_STP_ROOT_NO_VLANS = reason_intentional(
-    "Cisco ต้องระบุรายการ VLAN ใน spanning-tree vlan <list> root แต่ stp root ของ Huawei ไม่มี VLAN — "
-    "ระบบไม่เดารายการ VLAN ให้ กรุณาตั้งค่าเอง"
+    "Cisco ต้องระบุรายการ VLAN ใน spanning-tree vlan <list> root แต่ stp root ของ Huawei ไม่มี VLAN "
+    "และไฟล์ต้นทางไม่ได้ประกาศ VLAN ใดไว้ — ระบบไม่เดารายการ VLAN ให้ กรุณาตั้งค่าเอง"
 )
 
 
@@ -620,7 +623,31 @@ def _cisco_stp_root(m, block: Block, ctx: ParseContext) -> None:
 
 
 def _huawei_stp_root(m, block: Block, ctx: ParseContext) -> None:
-    ctx.unconverted(block.header, REASON_STP_ROOT_NO_VLANS, ctx.ir.notes)
+    """Huawei `stp root primary|secondary` (single instance, every VLAN) -> Cisco PVST+
+    `spanning-tree vlan <list> root ...`, where <list> is every VLAN the source declares. The list
+    is resolved in a finalizer (VLANs may be declared after this line); with no declared VLAN the
+    line stays intentionally "แปลงไม่ได้" (Cisco has no VLAN-less form)."""
+    role = m[1].lower()
+    if ctx.ir.stp_root is not None and ctx.ir.stp_root != role:
+        if role == "secondary":
+            ctx.unconverted(block.header, REASON_STP_ROOT_CONFLICT, ctx.ir.notes)
+            return
+        ctx.demote(ctx.ir.field_lines.pop("stp_root"), REASON_STP_ROOT_CONFLICT, ctx.ir.notes)
+    ctx.ir.stp_root = role
+    ctx.ir.field_lines["stp_root"] = block.header.no
+    ctx.rule(block.header, T)
+    ctx.add_finalizer(_finalize_huawei_stp_root)
+
+
+def _finalize_huawei_stp_root(ctx: ParseContext) -> None:
+    if ctx.ir.stp_root is None or "stp_root" not in ctx.ir.field_lines:
+        return
+    vlans = sorted({v.vlan_id for v in ctx.ir.vlans})
+    if vlans:
+        ctx.ir.stp_root_vlans = vlans
+        return
+    ctx.demote(ctx.ir.field_lines.pop("stp_root"), REASON_STP_ROOT_NO_VLANS, ctx.ir.notes)
+    ctx.ir.stp_root = None
 
 
 cisco_stp_root = _single_line_handler(
