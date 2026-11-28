@@ -20,6 +20,11 @@ from app.core.renderers.common import (
     WARN_STATIC_DEFAULT_PREFERENCE,
     ADVISORY_STELNET,
     ADVISORY_DHCP_ENABLE,
+    ADVISORY_DHCP_RELAY,
+    ADVISORY_SNMP_AGENT,
+    WARN_DHCP_RELAY,
+    WARN_OSPF_LOG_DETAIL,
+    WARN_SNMP_AGENT,
     WARN_DHCP_ENABLE,
     WARN_DHCP_SNOOPING_VLAN_UNDECLARED,
     WARN_STELNET,
@@ -41,7 +46,7 @@ from app.core.renderers.common import (
 )
 from app.core.rules.interface_names import display_name
 from app.core.rules.tier1_vlan import format_huawei_vlan_list
-from app.core.rules.tier2_services import format_huawei_timezone
+from app.core.rules.tier2_services import HUAWEI_LOG_LEVELS, format_huawei_timezone
 from app.core.rules.tier3_bgp_acl import BASIC, format_huawei_rule, huawei_number
 
 D, T, S = SyntaxCategory.DIRECT, SyntaxCategory.TRANSFORM, SyntaxCategory.STRUCTURAL
@@ -136,6 +141,12 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
     if iface.ipv4:
         w.cmd(f" ip address {iface.ipv4.ip} {iface.ipv4.netmask}", D, fl.get("ipv4"))
     _render_vrrp(w, iface)  # after `ip address`: the virtual IP must sit in the interface subnet
+    for server in iface.dhcp_relay_servers:  # VRP S-series syntax (never `ip relay address`)
+        w.cmd(f" dhcp relay server-ip {server}", D, fl.get(f"dhcp_relay {server}"))
+    if iface.dhcp_relay_servers and iface is next(i for i in ir.interfaces if i.dhcp_relay_servers):
+        # `dhcp enable` is a system-view prerequisite, but only the BGP activation block is
+        # ever auto-filled (§2.3.2 item 5): advice in a comment, once per file, never a command.
+        w.advisory(ADVISORY_DHCP_RELAY, fl.get(f"dhcp_relay {iface.dhcp_relay_servers[0]}"), WARN_DHCP_RELAY)
     if iface.ospf_network_p2p:
         w.cmd(" ospf network-type p2p", D, fl.get("ospf_network_p2p"))
     if iface.ospf_cost is not None:
@@ -207,6 +218,10 @@ def _render_ospf(w: LineWriter, ir: DeviceConfigIR) -> None:
         w.cmd(" quit", S, src)  # every `area` view is closed: what follows belongs to the `ospf` view
     if ospf.default_originate:  # `ospf` view level, never nested inside `area`
         w.cmd(" default-route-advertise", S, fl.get("default_originate"))
+    if ospf.log_adjacency_changes:  # `ospf` view level too; never `log-peer-change enable`
+        detail = "log_adjacency_detail" in fl
+        w.cmd(" log-peer-change", T if detail else D, fl.get("log_adjacency_changes"),
+              WARN_OSPF_LOG_DETAIL if detail else None)
     w.notes(ospf.notes)
     w.cmd("quit", D, fl.get("exit", src))  # close the `ospf` view cleanly
     w.separator()
@@ -404,7 +419,10 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
         w.cmd(f"info-center loghost {host.address}", D, host.source_line)
     if ir.syslog_source:  # never `info-center source <if>` (that configures log channels)
         w.cmd(f"info-center loghost source {display_name(ir.syslog_source, H)}", D, ir.field_lines.get("syslog_source"))
-    if ir.ntp_servers or ir.syslog_hosts or ir.syslog_source:
+    if ir.logging_trap_level is not None:  # channel 2 = loghost; never `info-center loghost trap`
+        level = HUAWEI_LOG_LEVELS[ir.logging_trap_level]
+        w.cmd(f"info-center source default channel 2 log level {level}", T, ir.field_lines.get("logging_trap_level"))
+    if ir.ntp_servers or ir.syslog_hosts or ir.syslog_source or ir.logging_trap_level is not None:
         w.separator()
 
     if ir.ssh_server:
@@ -478,6 +496,31 @@ def order_global_dhcp_snooping(lines: list[RenderedLine]) -> list[RenderedLine]:
     moved = lines[start:global_idx + 1]
     rest = lines[:start] + lines[global_idx + 1:]
     return rest[:first_iface] + moved + rest[first_iface:]
+
+
+_SNMP_AGENT_CMD = re.compile(r"^snmp-agent\s+\S", re.IGNORECASE)
+
+
+def advise_snmp_agent(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Huawei needs `snmp-agent` (system view) before any SNMP setting takes effect; Cisco
+    starts the agent by itself. The system never auto-adds that command (only the BGP
+    activation block is auto-filled, §2.3.2 item 5), so when SNMP configuration was
+    translated (rule or AI output), write the comment advisory `# แนะนำ: snmp-agent ...` once,
+    right before the first SNMP command.
+    """
+    if any(l.is_comment and ADVISORY_SNMP_AGENT in l.text for l in lines):
+        return lines
+    first = next((i for i, l in enumerate(lines) if not l.is_comment and _SNMP_AGENT_CMD.match(l.text.strip())), None)
+    if first is None:
+        return lines
+    advisory = RenderedLine(
+        text=f"{H.comment_marker} {ADVISORY_SNMP_AGENT}",
+        provenance=SYSTEM,
+        source_line=lines[first].source_line,
+        is_comment=True,
+        warning=WARN_SNMP_AGENT,
+    )
+    return lines[:first] + [advisory] + lines[first:]
 
 
 _ETH_TRUNK_HEADER = re.compile(r"^interface\s+eth-trunk\s*(\d+)$", re.IGNORECASE)

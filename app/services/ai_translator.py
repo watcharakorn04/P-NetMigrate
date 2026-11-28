@@ -248,6 +248,18 @@ _TARGET_EXTRA_RULES = {
         "(NEVER 'info-center source <if>').\n"
         "- ACL wildcard masks must keep all 4 octets exactly as in the source (e.g. '0.0.0.255', "
         "never '0.0.255').\n"
+        "- AAA: Cisco 'aaa new-model' has NO Huawei command (VRP runs AAA by default): return no command "
+        "for it. NEVER output 'aaa-enable' (it does not exist in Huawei VRP).\n"
+        "- OSPF adjacency logging: 'log-adjacency-changes' (with or without 'detail') -> ' log-peer-change' "
+        "at the 'ospf <id>' view level, AFTER closing every 'area <id>' block with ' quit' (next to "
+        "'default-route-advertise'); NEVER nest it inside an area and NEVER write 'log-peer-change enable'.\n"
+        "- Syslog severity: 'logging trap <level>' -> 'info-center source default channel 2 log level <level>' "
+        "using the Huawei level names emergencies, alert, critical, error, warning, notification, informational, "
+        "debugging (e.g. Cisco 'warnings' -> 'warning'); NEVER 'info-center loghost trap'.\n"
+        "- DHCP relay: interface 'ip helper-address <ip>' -> ' dhcp relay server-ip <ip>' inside the same "
+        "interface (VRP S-series syntax). Do NOT auto-add 'dhcp enable'; the system writes an advisory comment.\n"
+        "- SNMP: NEVER auto-add a bare 'snmp-agent' command unless it is explicitly present in the source; "
+        "the system writes the advisory comment itself.\n"
     ),
     Vendor.CISCO_IOS_XE: "",
 }

@@ -25,7 +25,7 @@ from app.core.renderers.common import (
 )
 from app.core.rules.interface_names import display_name
 from app.core.rules.tier1_vlan import format_cisco_vlan_list
-from app.core.rules.tier2_services import format_cisco_timezone
+from app.core.rules.tier2_services import CISCO_LOG_LEVELS, format_cisco_timezone
 from app.core.rules.tier3_bgp_acl import BASIC, cisco_number, format_cisco_entry
 
 D, T, S = SyntaxCategory.DIRECT, SyntaxCategory.TRANSFORM, SyntaxCategory.STRUCTURAL
@@ -144,6 +144,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR, obj
     if iface.ipv4:
         w.cmd(f" ip address {iface.ipv4.ip} {iface.ipv4.netmask}", D, fl.get("ipv4"))
     _render_fhrp(w, iface, objects or {})
+    for server in iface.dhcp_relay_servers:
+        w.cmd(f" ip helper-address {server}", D, fl.get(f"dhcp_relay {server}"))
     for attr, direction in (("acl_in", "in"), ("acl_out", "out")):
         ref = getattr(iface, attr)
         if ref is not None:
@@ -198,6 +200,8 @@ def _render_ospf(w: LineWriter, ir: DeviceConfigIR) -> None:
             w.cmd(f" area {area.area_id} stub", S, area.field_lines.get("stub"))
     if ospf.default_originate:
         w.cmd(" default-information originate", S, fl.get("default_originate"))
+    if ospf.log_adjacency_changes:
+        w.cmd(" log-adjacency-changes", D, fl.get("log_adjacency_changes"))
     for r in ospf.redistribute:
         w.cmd(f" {cisco_redistribute(r, 'ospf')}", T, r.source_line)
     w.notes(ospf.notes)
@@ -366,7 +370,9 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
         w.cmd(f"logging host {host.address}", D, host.source_line)
     if ir.syslog_source:
         w.cmd(f"logging source-interface {display_name(ir.syslog_source, C)}", D, ir.field_lines.get("syslog_source"))
-    if ir.ntp_servers or ir.syslog_hosts or ir.syslog_source:
+    if ir.logging_trap_level is not None:
+        w.cmd(f"logging trap {CISCO_LOG_LEVELS[ir.logging_trap_level]}", T, ir.field_lines.get("logging_trap_level"))
+    if ir.ntp_servers or ir.syslog_hosts or ir.syslog_source or ir.logging_trap_level is not None:
         w.separator()
 
     if ir.ssh_server:

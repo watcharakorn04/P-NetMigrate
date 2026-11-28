@@ -59,6 +59,15 @@ Global STP (system view, with a semantics warning in the renderer):
 
 Syslog source (D): logging source-interface <if> <-> info-center loghost source <if>
                    (never `info-center source <if>`, which configures log channels)
+
+Syslog severity (T): logging trap <level|0-7> <-> info-center source default channel 2 log level <level>
+                   (channel 2 = loghost; never `info-center loghost trap`; level names are spelled
+                   per vendor, e.g. Cisco `warnings` <-> Huawei `warning`)
+
+DHCP relay (D, interface): ip helper-address <ip> <-> dhcp relay server-ip <ip>
+                   (VRP S-series syntax; the renderer adds a comment advisory that `dhcp enable` is
+                   needed in system-view and never adds that command itself)
+  (Huawei) dhcp select relay -> "ไม่ต้องใช้คำสั่งนี้" (Cisco ip helper-address enables relay by itself)
 """
 
 from __future__ import annotations
@@ -694,6 +703,67 @@ def _huawei_service_switch(name: str, pattern: str, reason: str) -> BlockHandler
     return _single_line_handler(name, pattern, apply)
 
 
+# ----------------------------------------------------------------------------- syslog severity
+
+# Index = severity (0 = most severe). Huawei VRP spells several names in the singular.
+CISCO_LOG_LEVELS = ("emergencies", "alerts", "critical", "errors", "warnings", "notifications",
+                    "informational", "debugging")
+HUAWEI_LOG_LEVELS = ("emergencies", "alert", "critical", "error", "warning", "notification",
+                     "informational", "debugging")
+
+
+def _logging_trap(names: tuple[str, ...], allow_number: bool):
+    def apply(m, block: Block, ctx: ParseContext) -> None:
+        word = m[1].lower()
+        if allow_number and word.isdigit():
+            level = int(word) if int(word) < len(names) else None
+        else:
+            level = names.index(word) if word in names else None
+        if level is None:
+            ctx.unconverted(block.header, REASON_BAD_VALUE, ctx.ir.notes)
+            return
+        ctx.ir.logging_trap_level = level
+        ctx.ir.field_lines["logging_trap_level"] = block.header.no
+        ctx.rule(block.header, T)
+
+    return apply
+
+
+cisco_logging_trap = _single_line_handler(
+    "cisco_logging_trap", r"^logging\s+trap\s+(\S+)$", _logging_trap(CISCO_LOG_LEVELS, True)
+)
+huawei_logging_trap = _single_line_handler(
+    "huawei_logging_trap",
+    r"^info-center\s+source\s+default\s+channel\s+(?:2|loghost)\s+log\s+level\s+(\S+)$",
+    _logging_trap(HUAWEI_LOG_LEVELS, False),
+)
+
+
+# ----------------------------------------------------------------------------- DHCP relay (interface)
+
+REASON_DHCP_SELECT_RELAY = "Cisco เปิด DHCP relay บนพอร์ตให้เองเมื่อมีคำสั่ง ip helper-address"
+
+
+def _dhcp_relay(m, line, ctx, iface):
+    server = parse_ipv4(m[1])
+    if server is None:
+        ctx.unconverted(line, REASON_SERVER_NOT_IPV4, iface.notes)
+        return
+    if server not in iface.dhcp_relay_servers:
+        iface.dhcp_relay_servers.append(server)
+        iface.field_lines[f"dhcp_relay {server}"] = line.no
+    ctx.rule(line, D)
+
+
+CISCO_DHCP_RELAY_INTERFACE_RULES = compile_rules([(r"^ip\s+helper-address\s+(\S+)$", _dhcp_relay)])
+HUAWEI_DHCP_RELAY_INTERFACE_RULES = compile_rules(
+    [
+        (r"^dhcp\s+relay\s+server-ip\s+(\S+)$", _dhcp_relay),
+        (r"^dhcp\s+select\s+relay$", not_needed_rule(REASON_DHCP_SELECT_RELAY)),
+    ]
+)
+
+
 huawei_stelnet = _huawei_service_switch("huawei_stelnet", r"^stelnet\s+server\s+enable$", REASON_STELNET)
 huawei_telnet = _huawei_service_switch("huawei_telnet", r"^telnet\s+server\s+enable$", REASON_TELNET_SERVER)
 huawei_dhcp_service = _huawei_service_switch("huawei_dhcp_service", r"^dhcp\s+enable$", REASON_DHCP_SERVICE)
@@ -703,11 +773,11 @@ CISCO_HANDLERS: list[BlockHandler] = [
     cisco_rip, cisco_default_gateway, cisco_ntp, cisco_syslog, cisco_vty, cisco_console,
     cisco_clock, cisco_ssh_version, cisco_ssh_timeout, cisco_ssh_retries,
     cisco_dhcp_snooping, cisco_dhcp_snooping_vlan, cisco_bpdu_protection,
-    cisco_stp_mode, cisco_stp_edge_default, cisco_stp_root, cisco_syslog_source,
+    cisco_stp_mode, cisco_stp_edge_default, cisco_stp_root, cisco_syslog_source, cisco_logging_trap,
 ]
 HUAWEI_HANDLERS: list[BlockHandler] = [
     huawei_rip, huawei_ntp, huawei_syslog, huawei_vty, huawei_console, huawei_stelnet, huawei_telnet,
     huawei_clock, huawei_ssh_version, huawei_ssh_timeout, huawei_ssh_retries,
     huawei_dhcp_service, huawei_dhcp_snooping, huawei_bpdu_protection,
-    huawei_stp_mode, huawei_stp_edge_default, huawei_stp_root, huawei_syslog_source,
+    huawei_stp_mode, huawei_stp_edge_default, huawei_stp_root, huawei_syslog_source, huawei_logging_trap,
 ]

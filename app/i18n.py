@@ -18,6 +18,7 @@ from app.core.ir import Provenance
 from app.core.renderers import common as R
 from app.core.rules import base as B
 from app.core.rules import tier1_interface as T1I
+from app.core.rules import tier1_system as T1S
 from app.core.rules import tier1_vlan as T1V
 from app.core.rules import tier2_services as T2
 from app.core.rules import tier3_bgp_acl as T3
@@ -198,6 +199,11 @@ _EXACT: dict[str, str] = {
                        "(crypto key generate rsa), which must be created on the target device",
     T2.REASON_TELNET_SERVER: "Cisco already serves Telnet on VTY lines; it is controlled by transport input",
     T2.REASON_DHCP_SERVICE: "Cisco runs the DHCP service (service dhcp) by default",
+    T2.REASON_DHCP_SELECT_RELAY: "Cisco enables DHCP relay on the port by itself when ip helper-address is set",
+    T1S.REASON_AAA_NEW_MODEL: "Huawei VRP runs AAA by default and has no separate command to enable it "
+                              "(there is no aaa-enable)",
+    T1S.REASON_SNMP_AGENT: "Cisco starts the SNMP agent automatically once any snmp-server command is set, "
+                           "so there is no separate command to enable it",
     T1V.REASON_BPDUGUARD_INTERFACE: "On Huawei S-series stp bpdu-protection is a system-view command only (it protects "
                                     "every port with stp edged-port enable), so it is never written inside an "
                                     "interface/port-group — if needed, configure stp bpdu-protection in system-view "
@@ -228,6 +234,15 @@ _EXACT: dict[str, str] = {
                       "The system creates no keys and converts no user accounts; configure them on the target device",
     R.WARN_DHCP_ENABLE: "Huawei needs dhcp enable before dhcp snooping enable — the system does not add it "
                         "(it is written as a comment advisory); check on the target device",
+    R.WARN_DHCP_RELAY: "Huawei needs dhcp enable in system-view before DHCP relay works — the system does not "
+                       "add it (it is written as a comment advisory). Some models/versions also need dhcp select "
+                       "relay on the port; please check",
+    R.WARN_SNMP_AGENT: "Cisco starts the SNMP agent with any snmp-server command, but Huawei needs snmp-agent — "
+                       "the system does not add it (it is written as a comment advisory) and never converts SNMP "
+                       "communities/users",
+    R.WARN_OSPF_LOG_DETAIL: "Huawei log-peer-change has no detail level — OSPF neighbour changes are logged at the "
+                            "Huawei default, which may be less detailed than Cisco log-adjacency-changes detail; "
+                            "please check",
     R.WARN_DHCP_SNOOPING_VLAN_UNDECLARED: "This VLAN is not declared in the source file — on Huawei, vlan <id> creates "
                                           "the VLAN; please check",
     engine.ADVISORY_AI_INTERACTIVE: "Secret stripped: the AI answered with an interactive key-generation command "

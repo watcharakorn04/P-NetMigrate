@@ -194,6 +194,24 @@ WARN_DHCP_ENABLE = (
     "Huawei ต้องสั่ง dhcp enable ก่อน dhcp snooping enable — ระบบไม่เติมคำสั่งนี้ให้เอง "
     "(เขียนไว้เป็นคำแนะนำใน Comment) กรุณาตรวจสอบบนอุปกรณ์ปลายทาง"
 )
+ADVISORY_DHCP_RELAY = (
+    "แนะนำ: Huawei ต้องเปิดบริการ DHCP ใน system-view ด้วยคำสั่ง dhcp enable ก่อนใช้ dhcp relay server-ip"
+)
+WARN_DHCP_RELAY = (
+    "Huawei ต้องสั่ง dhcp enable ใน system-view ก่อน DHCP relay จะทำงาน — ระบบไม่เติมคำสั่งนี้ให้เอง "
+    "(เขียนไว้เป็นคำแนะนำใน Comment) บางรุ่น/บางเวอร์ชันต้องสั่ง dhcp select relay ในพอร์ตด้วย กรุณาตรวจสอบ"
+)
+ADVISORY_SNMP_AGENT = (
+    "แนะนำ: snmp-agent — Huawei ต้องเปิดบริการ SNMP agent ด้วยคำสั่งนี้ใน system-view (ระบบไม่เติมคำสั่งนี้ให้เอง)"
+)
+WARN_SNMP_AGENT = (
+    "Cisco เปิด SNMP agent ให้อัตโนมัติเมื่อมีคำสั่ง snmp-server แต่ Huawei ต้องสั่ง snmp-agent เอง "
+    "— ระบบไม่เติมคำสั่งนี้ให้ (เขียนไว้เป็นคำแนะนำใน Comment) และไม่แปลง community/user ของ SNMP"
+)
+WARN_OSPF_LOG_DETAIL = (
+    "Huawei log-peer-change ไม่มีระดับ detail — บันทึกการเปลี่ยนสถานะเพื่อนบ้าน OSPF ตามค่าเริ่มต้นของ Huawei "
+    "ซึ่งอาจละเอียดน้อยกว่า log-adjacency-changes detail ของ Cisco กรุณาตรวจสอบ"
+)
 WARN_DHCP_SNOOPING_VLAN_UNDECLARED = (
     "VLAN นี้ไม่ได้ประกาศไว้ในไฟล์ต้นทาง — บน Huawei คำสั่ง vlan <id> จะสร้าง VLAN ขึ้นใหม่ กรุณาตรวจสอบ"
 )

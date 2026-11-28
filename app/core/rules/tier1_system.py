@@ -15,6 +15,12 @@
                                               IPv4 by default; there is no `ip routing`)
   enable (bare, not enable secret/password) -> "ไม่ต้องใช้คำสั่งนี้" (no separate exec modes)
   service password-encryption              -> "ไม่ต้องใช้คำสั่งนี้" (cipher encrypts by default)
+  aaa new-model                            -> "ไม่ต้องใช้คำสั่งนี้" (VRP runs AAA by default and has no
+                                              `aaa-enable` / AAA on-switch command)
+  (Huawei) snmp-agent (bare)               -> "ไม่ต้องใช้คำสั่งนี้" (Cisco starts the SNMP agent as soon
+                                              as any snmp-server command is configured). C->H never
+                                              emits it: final assembly writes the comment advisory
+                                              `# แนะนำ: snmp-agent ...` instead (huawei_vrp.advise_snmp_agent)
   logging synchronous (top level or inside  -> "ไม่ต้องใช้คำสั่งนี้" (VRP does not interrupt
     any line block, even an unclaimed one)      typed CLI input with logs by default)
   "!" comment                             <-> "#" comment             (D, comment prefix)
@@ -58,6 +64,12 @@ REASON_LOGGING_SYNCHRONOUS = (
 )
 REASON_ENABLE = (
     "Huawei VRP ไม่มีโหมด user/privileged exec แยกกัน สิทธิ์ควบคุมด้วย user privilege level"
+)
+REASON_AAA_NEW_MODEL = (
+    "Huawei VRP เปิดใช้งาน AAA เป็นค่าเริ่มต้นอยู่แล้ว และไม่มีคำสั่งเปิด AAA แยก (ไม่มี aaa-enable)"
+)
+REASON_SNMP_AGENT = (
+    "Cisco เปิด SNMP agent ให้อัตโนมัติเมื่อมีคำสั่ง snmp-server ใด ๆ จึงไม่มีคำสั่งเปิดบริการแยก"
 )
 REASON_SERVICE_PASSWORD_ENCRYPTION = (
     "Huawei VRP เข้ารหัสรหัสผ่านที่ตั้งด้วย cipher ให้อัตโนมัติเป็นค่าเริ่มต้นอยู่แล้ว"
@@ -175,6 +187,7 @@ cisco_system = _system_handler(
         (_regex(r"^no\s+ip\s+domain[-\s]lookup$"), _not_needed(REASON_DOMAIN_LOOKUP)),
         (_regex(r"^enable$"), _not_needed(REASON_ENABLE)),
         (_regex(r"^service\s+password-encryption$"), _not_needed(REASON_SERVICE_PASSWORD_ENCRYPTION)),
+        (_regex(r"^aaa\s+new-model$"), _not_needed(REASON_AAA_NEW_MODEL)),
         (lambda body: cisco_not_needed_reason(body) is not None,
          lambda ctx, line: ctx.not_needed(line, cisco_not_needed_reason(line.body), ctx.ir.notes)),
         (_regex(r"^(wr(ite)?(\s+mem(ory)?)?|copy\s+run(ning-config)?\s+start(up-config)?)$"), _mark("save", T)),
@@ -189,6 +202,7 @@ huawei_system = _system_handler(
         (is_huawei_system_view, _mark("config_mode", D)),
         (_regex(r"^return$"), _plain(D)),
         (_regex(r"^quit$"), _not_needed(REASON_TOP_LEVEL_EXIT)),
+        (_regex(r"^snmp-agent$"), _not_needed(REASON_SNMP_AGENT)),
         (_regex(r"^save(\s+force)?$"), _mark("save", T)),
     ],
 )

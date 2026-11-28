@@ -14,6 +14,8 @@ OSPFv2, single process (S — block nesting differs):
    passive-interface default        <-> silent-interface all
    no passive-interface <if>        <-> undo silent-interface <if>
    default-information originate    <-> default-route-advertise
+   log-adjacency-changes [detail]   <-> log-peer-change   (`ospf` view level, never inside an area;
+                                        never `log-peer-change enable`; `detail` -> T + warning)
   Interface level (D): ip ospf cost / priority / network point-to-point
                    <-> ospf cost / dr-priority / network-type p2p
   Not supported (§2.3.2 item 3) -> unconverted comment: multi-process, NSSA, virtual link,
@@ -220,6 +222,15 @@ def _default_originate(m, line, ctx, ospf: OspfIR):
     ctx.rule(line, S)
 
 
+def _log_adjacency(m, line, ctx, ospf: OspfIR):
+    ospf.log_adjacency_changes = True
+    ospf.field_lines["log_adjacency_changes"] = line.no
+    detail = m.lastindex is not None and m[1] is not None
+    if detail:  # Huawei logs neighbour changes without a detail level: renderer warns
+        ospf.field_lines["log_adjacency_detail"] = line.no
+    ctx.rule(line, T if detail else D)
+
+
 def _no_rule(m, line, ctx, target):
     ctx.unconverted(line, REASON_NO_RULE, target.notes)
 
@@ -252,6 +263,7 @@ _CISCO_OSPF_RULES = compile_rules(
         (rf"^no\s+passive-interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$", _non_silent(Vendor.CISCO_IOS_XE)),
         (rf"^passive-interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$", _silent(Vendor.CISCO_IOS_XE)),
         (r"^default-information\s+originate$", _default_originate),
+        (r"^log-adjacency-changes(\s+detail)?$", _log_adjacency),
         (r"^timers\b", _unsupported("คำสั่งปรับจังหวะเวลา OSPF (Timers)")),
     ]
 ) + CISCO_REDISTRIBUTE_RULES + CISCO_EXIT_RULES
@@ -278,6 +290,7 @@ _HUAWEI_OSPF_RULES = compile_rules(
         (rf"^undo\s+silent-interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$", _non_silent(Vendor.HUAWEI_VRP)),
         (rf"^silent-interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$", _silent(Vendor.HUAWEI_VRP)),
         (r"^default-route-advertise$", _default_originate),
+        (r"^log-peer-change$", _log_adjacency),
         (r"^(timer|spf-schedule-interval|lsa-arrival-interval|lsa-originate-interval)\b",
          _unsupported("คำสั่งปรับจังหวะเวลา OSPF (Timers)")),
     ]

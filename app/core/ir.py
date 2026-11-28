@@ -157,6 +157,8 @@ class InterfaceIR(BaseModel):
     dhcp_snooping_trusted: Optional[bool] = None  # ip dhcp snooping trust <-> dhcp snooping trusted
     voice_vlan: Optional[int] = None  # switchport voice vlan <id> <-> voice-vlan <id> enable
     storm_control: list[StormControlIR] = Field(default_factory=list)
+    # DHCP relay: Cisco `ip helper-address <ip>` <-> Huawei `dhcp relay server-ip <ip>` (source order).
+    dhcp_relay_servers: list[IPv4Address] = Field(default_factory=list)
     # Link aggregation. Member: Cisco `channel-group <id> mode active|on` <-> Huawei `eth-trunk <id>`.
     # Eth-Trunk / Port-channel itself: LACP (Cisco member `mode active`) <-> Huawei `mode lacp-static`;
     # None = static/manual (Cisco `mode on`, Huawei default `mode manual load-balance`).
@@ -238,6 +240,8 @@ class OspfIR(BaseModel):
     silent_all: bool = False
     non_silent_interfaces: list[InterfaceRef] = Field(default_factory=list)
     default_originate: bool = False
+    # Cisco `log-adjacency-changes [detail]` <-> Huawei `log-peer-change` (`ospf` view level).
+    log_adjacency_changes: bool = False
     redistribute: list[RedistributeIR] = Field(default_factory=list)
     source_lines: list[int] = Field(default_factory=list)
     field_lines: dict[str, int] = Field(default_factory=dict)
@@ -491,6 +495,9 @@ class DeviceConfigIR(BaseModel):
     stp_root_vlans: list[int] = Field(default_factory=list)
     # Cisco `logging source-interface <if>` <-> Huawei `info-center loghost source <if>`.
     syslog_source: Optional[InterfaceRef] = None
+    # Cisco `logging trap <level>` <-> Huawei `info-center source default channel 2 log level <level>`
+    # (severity 0 = emergencies ... 7 = debugging; the vendors spell the level names differently).
+    logging_trap_level: Optional[int] = None
     banners: list[BannerIR] = Field(default_factory=list)  # in source order
     field_lines: dict[str, int] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
