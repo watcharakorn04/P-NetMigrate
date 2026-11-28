@@ -126,6 +126,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
         w.cmd(f" port trunk allow-pass vlan {vlans}", T, fl.get("trunk_allowed_vlans"))
     if iface.stp_edge:
         w.cmd(" stp edged-port enable", D, fl.get("stp_edge"))
+    elif iface.stp_edge is False:
+        w.cmd(" stp edged-port disable", D, fl.get("stp_edge"))
     if iface.port_security:
         w.cmd(" port-security enable", D, fl.get("port_security"))
     if iface.port_security_max is not None:
@@ -139,6 +141,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
         w.cmd(" dhcp snooping trusted", D, fl.get("dhcp_snooping_trusted"))
     elif iface.dhcp_snooping_trusted is False:
         w.cmd(" undo dhcp snooping trusted", D, fl.get("dhcp_snooping_trusted"))
+    if iface.ip_source_guard:
+        w.cmd(" ip source check user-bind enable", D, fl.get("ip_source_guard"))
     for storm in iface.storm_control:
         # Always `percent`: bare min-rate/max-rate numbers are packets per second on VRP.
         w.cmd(f" storm-control {storm.traffic} min-rate percent {storm.min_percent} "
@@ -187,6 +191,11 @@ def _render_vrrp(w: LineWriter, iface: InterfaceIR) -> None:
             # Interface tracking lives inside the VRRP group: never a standalone `bfd track` in system-view.
             lines.append((f" vrrp vrid {g.vrid} track interface {display_name(t.interface, H)} reduced {t.decrement}",
                           t.source_line))
+        if g.preempt is False:
+            lines.append((f" vrrp vrid {g.vrid} preempt-mode disable", g.field_lines.get("preempt")))
+        elif g.preempt and g.preempt_delay is not None:
+            lines.append((f" vrrp vrid {g.vrid} preempt-mode timer delay {g.preempt_delay}",
+                          g.field_lines.get("preempt")))
         for i, (text, src) in enumerate(lines):
             w.cmd(text, T, src, first_warn if i == 0 else None)
 

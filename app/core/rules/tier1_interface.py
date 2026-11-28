@@ -36,6 +36,11 @@ First-hop redundancy (HSRP -> VRRP, with a protocol-change warning in the render
                                        -> vrrp vrid <g> track interface <if> reduced <dec>
   Cisco VRRP `vrrp <g> ip|priority|track <obj> decrement <dec>` -> the same Huawei lines (no HSRP
   warning); `vrrp <g> preempt` -> "ไม่ต้องใช้คำสั่งนี้" (Huawei VRRP preempts by default)
+  VRRP preemption (T):
+  vrrp vrid <g> preempt-mode timer delay <s> <-> vrrp <g> preempt delay minimum <s>
+  vrrp vrid <g> preempt-mode disable         <-> no vrrp <g> preempt
+  vrrp vrid <g> preempt-mode                  -> vrrp <g> preempt
+  (never `vrrp <g> timers preempt ...`: `timers` before `preempt` is invalid Cisco syntax)
   The global `track` object has no Huawei command of its own (never a standalone `bfd track`):
   it is folded into the VRRP line; an object no converted HSRP line uses stays "แปลงไม่ได้".
 
@@ -117,6 +122,7 @@ REASON_TRACK_UNKNOWN = reason_intentional(
 )
 MAX_VRID = 255
 MAX_VRRP_PRIORITY = 254
+MAX_VRRP_PREEMPT_DELAY = 3600
 MAX_VRRP_REDUCED = 255
 
 _INTERFACE = re.compile(rf"^interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$", re.IGNORECASE)
@@ -381,6 +387,27 @@ def _vrrp_priority(m, line, ctx, iface):
     ctx.rule(line, T)
 
 
+def _vrrp_preempt(enabled: bool, with_delay: bool = False):
+    """VRRP preemption: `preempt-mode [timer delay <s>]` / `preempt-mode disable` (Huawei) <->
+    `[no] vrrp <g> preempt [delay minimum <s>]` (Cisco)."""
+
+    def fn(m, line, ctx, iface):
+        vrid = _valid_vrid(m, line, ctx, iface)
+        if vrid is None:
+            return
+        delay = int(m[2]) if with_delay else None
+        if delay is not None and not 0 <= delay <= MAX_VRRP_PREEMPT_DELAY:
+            ctx.unconverted(line, REASON_BAD_VALUE, iface.notes)
+            return
+        g = _group(iface, vrid, _protocol(ctx, line))
+        g.preempt = enabled
+        g.preempt_delay = delay
+        g.field_lines["preempt"] = line.no
+        ctx.rule(line, T)
+
+    return fn
+
+
 def _add_track(iface: InterfaceIR, vrid: int, ref: InterfaceRef, decrement: int, line: Line, ctx: ParseContext,
                track_object: Optional[int] = None) -> None:
     g = _group(iface, vrid, _protocol(ctx, line))
@@ -446,6 +473,8 @@ _CISCO_FHRP = compile_rules(
         (r"^vrrp\s+(\d+)\s+ip\s+(\S+)$", _vrrp_ip),
         (r"^vrrp\s+(\d+)\s+priority\s+(\d+)$", _vrrp_priority),
         (r"^vrrp\s+\d+\s+preempt$", _not_needed(REASON_VRRP_PREEMPT)),
+        (r"^vrrp\s+(\d+)\s+preempt\s+delay\s+minimum\s+(\d+)$", _vrrp_preempt(True, with_delay=True)),
+        (r"^no\s+vrrp\s+(\d+)\s+preempt$", _vrrp_preempt(False)),
         (r"^vrrp\s+(\d+)\s+track\s+(\d+)\s+decrement\s+(\d+)$", _track_object),
     ]
 )
@@ -453,6 +482,9 @@ _HUAWEI_FHRP = compile_rules(
     [
         (r"^vrrp\s+vrid\s+(\d+)\s+virtual-ip\s+(\S+)$", _vrrp_ip),
         (r"^vrrp\s+vrid\s+(\d+)\s+priority\s+(\d+)$", _vrrp_priority),
+        (r"^vrrp\s+vrid\s+(\d+)\s+preempt-mode\s+timer\s+delay\s+(\d+)$", _vrrp_preempt(True, with_delay=True)),
+        (r"^vrrp\s+vrid\s+(\d+)\s+preempt-mode\s+disable$", _vrrp_preempt(False)),
+        (r"^vrrp\s+vrid\s+(\d+)\s+preempt-mode$", _vrrp_preempt(True)),
         (rf"^vrrp\s+vrid\s+(\d+)\s+track\s+interface\s+({interface_names.IF_NAME_PATTERN})\s+reduced\s+(\d+)$",
          _vrrp_track_interface),
     ]

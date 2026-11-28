@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from app.core.ir import AclIR, BannerIR, InterfaceIR, InterfaceRef, NoteIR, Provenance, RedistributeIR, RenderedLine, SyntaxCategory, Vendor
@@ -265,6 +266,55 @@ WARN_PORT_CHANNEL_MEMBER_L2 = (
     "คัดลอกค่า switchport trunk จาก interface Port-channel มาไว้ที่พอร์ตสมาชิก — Cisco จะ suspend "
     "พอร์ตสมาชิก LACP ที่ค่า Layer 2 ไม่ตรงกับ Port-channel"
 )
+WARN_DAI_TRUST_DERIVED = (
+    "Huawei DAI เชื่อถือพอร์ตที่ตั้ง dhcp snooping trusted อยู่แล้ว แต่ Cisco DAI ต้องสั่ง ip arp inspection trust "
+    "แยกต่างหาก มิฉะนั้น ARP จากพอร์ต uplink จะถูกทิ้ง — ระบบแปลงจากบรรทัด dhcp snooping trusted กรุณาตรวจสอบ "
+    "/ Huawei DAI trusts 'dhcp snooping trusted' ports; Cisco needs 'ip arp inspection trust' on them"
+)
+WARN_CISCO_VLAN_IP_VERIFY = (
+    "Cisco: ip verify source ใช้ได้เฉพาะใน interface ไม่มีใน vlan <id> mode (% Invalid input detected) "
+    "— ตัดออกเป็นความเห็นให้ตรวจสอบ ให้สั่ง ip verify source ที่พอร์ต access ของ VLAN นี้แทน "
+    "/ 'ip verify source' is interface-only on Cisco; apply it on the VLAN's access ports"
+)
+WARN_CISCO_PORTFAST_SYNTAX = (
+    "Cisco IOS-XE ไม่มี spanning-tree portfast enable/disable — ปรับเป็น spanning-tree portfast "
+    "/ no spanning-tree portfast ให้แล้ว กรุณาตรวจสอบ"
+)
+WARN_CISCO_EMPTY_POLICY_MAP = (
+    "Cisco: policy-map ที่ถูกใช้ด้วย service-policy ไม่มี class ใดเลย (QoS ไม่มีผล) — การกระทำของ traffic behavior "
+    "(set dscp / police / bandwidth) ต้องอยู่ใต้ class <classifier> ภายใน policy-map เดียวกัน กรุณาตรวจสอบ "
+    "/ applied policy-map has no class: merge the behavior actions under 'class <classifier>'"
+)
+WARN_SNMPV3_USER_MANUAL = (
+    "SNMPv3: ผู้ใช้ SNMPv3 (snmp-server user / snmp-agent usm-user) มีข้อมูลยืนยันตัวตน ระบบจึงตัดออกเสมอ "
+    "— group v3 ที่แปลงแล้วจะไม่มีสมาชิกจนกว่าจะสร้างผู้ใช้เองบนอุปกรณ์ปลายทาง "
+    "/ SNMPv3 users are always stripped; create the users of this v3 group manually on the target"
+)
+ADVISORY_SNMPV3_USER = (
+    "ตรวจสอบ: ต้องสร้างผู้ใช้ SNMPv3 ของ group v3 นี้เองบนอุปกรณ์ปลายทาง "
+    "(ระบบตัดบัญชีผู้ใช้ SNMPv3 ออกเพื่อความปลอดภัย และไม่สร้างให้เอง)"
+)
+_SNMPV3_GROUP = re.compile(r"^(?:snmp-server\s+group\s+\S+\s+v3|snmp-agent\s+group\s+v3)\b", re.IGNORECASE)
+
+
+def advise_snmpv3_users(lines: list[RenderedLine], vendor: Vendor) -> list[RenderedLine]:
+    """SNMPv3 users (`snmp-server user` / `snmp-agent usm-user`) are credentials and always stripped,
+    so an emitted `snmp-server group <n> v3 ...` / `snmp-agent group v3 ...` (rule or AI output) would be
+    an orphan group. Write the SYSTEM comment `ADVISORY_SNMPV3_USER` once, right before the first such
+    group, with `WARN_SNMPV3_USER_MANUAL`. Never adds a command."""
+    if any(l.is_comment and ADVISORY_SNMPV3_USER in l.text for l in lines):
+        return lines
+    first = next((i for i, l in enumerate(lines) if not l.is_comment and _SNMPV3_GROUP.match(l.text.strip())), None)
+    if first is None:
+        return lines
+    advisory = RenderedLine(
+        text=f"{vendor.comment_marker} {ADVISORY_SNMPV3_USER}",
+        provenance=Provenance.SYSTEM,
+        source_line=lines[first].source_line,
+        is_comment=True,
+        warning=WARN_SNMPV3_USER_MANUAL,
+    )
+    return lines[:first] + [advisory] + lines[first:]
 
 
 WARN_BANNER_MOTD_SHELL = (

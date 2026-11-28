@@ -25,6 +25,14 @@
                                               (global Cisco `spanning-tree portfast bpduguard default`
                                               <-> `stp bpdu-protection`, see tier2_services)
   (Huawei, inside `vlan <id>`) dhcp snooping enable -> Cisco ip dhcp snooping vlan <list> (S)
+  (Huawei, inside `vlan <id>`) arp anti-attack check user-bind enable
+                                -> Cisco ip arp inspection vlan <list> (S, one global line)
+  (Huawei, inside `vlan <id>`) ip source check user-bind enable
+                                -> "ไม่ต้องใช้คำสั่งนี้" (REASON_IPSG_VLAN: Cisco IPSG is per interface;
+                                   `ip verify source` is invalid in Cisco `vlan <id>` mode)
+  stp edged-port disable                 <-> no spanning-tree portfast           (D)
+  ip source check user-bind enable       <-> ip verify source  (interface)       (D)
+  arp anti-attack check user-bind trust   -> ip arp inspection trust (interface) (D)
   storm-control broadcast|multicast|unicast level <max> [<min>]
                                           <-> storm-control <type> min-rate percent <min> max-rate percent <max> (T)
                                               (ALWAYS `percent`: bare numbers are pps on Huawei VRP;
@@ -69,6 +77,11 @@ from app.core.rules.base import (
 D, T = SyntaxCategory.DIRECT, SyntaxCategory.TRANSFORM
 MIN_VLAN, MAX_VLAN = 1, 4094
 
+REASON_IPSG_VLAN = (
+    "IP Source Guard ของ Cisco ตั้งได้เฉพาะที่ interface (ip verify source) ไม่มีใน vlan <id> mode "
+    "(% Invalid input detected) — กรุณาสั่ง ip verify source ที่พอร์ต access ของ VLAN นี้เอง "
+    "/ Cisco IP Source Guard is per interface only: apply 'ip verify source' on the access ports of this VLAN"
+)
 REASON_BAD_VLAN = "หมายเลข VLAN ไม่ถูกต้อง (ต้องอยู่ระหว่าง 1–4094)"
 REASON_VLAN_LIST_WITH_NAME = reason_intentional(
     "คำสั่ง vlan หลายหมายเลขที่ตามด้วย name จะตั้งชื่อเดียวกันให้ทุก VLAN ซึ่งแปลงตรง ๆ ไม่ได้โดยไม่เปลี่ยนความหมาย"
@@ -208,10 +221,25 @@ def _vlan_dhcp_snooping(m: re.Match, line: Line, ctx: ParseContext, vlan: VlanIR
     ctx.rule(line, SyntaxCategory.STRUCTURAL)
 
 
+def _vlan_dai(m: re.Match, line: Line, ctx: ParseContext, vlan: VlanIR) -> None:
+    """Huawei per-VLAN `arp anti-attack check user-bind enable` -> IR DAI VLAN list (one global Cisco
+    `ip arp inspection vlan <list>`)."""
+    if vlan.vlan_id not in ctx.ir.dai_vlans:
+        ctx.ir.dai_vlans = sorted({*ctx.ir.dai_vlans, vlan.vlan_id})
+    ctx.ir.field_lines.setdefault("dai_vlans", line.no)
+    ctx.rule(line, SyntaxCategory.STRUCTURAL)
+
+
+def _vlan_ipsg(m: re.Match, line: Line, ctx: ParseContext, vlan: VlanIR) -> None:
+    ctx.not_needed(line, REASON_IPSG_VLAN, vlan.notes)
+
+
 _HUAWEI_VLAN_CHILD = compile_rules(
     [
         (r"^(description|name)\s+(.+)$", _set_vlan_name),
         (r"^dhcp\s+snooping\s+enable$", _vlan_dhcp_snooping),
+        (r"^arp\s+anti-attack\s+check\s+user-bind\s+enable$", _vlan_dai),
+        (r"^ip\s+source\s+check\s+user-bind\s+enable$", _vlan_ipsg),
     ]
 ) + HUAWEI_EXIT_RULES
 
@@ -298,6 +326,13 @@ def _trunk_list(parser, accumulate: bool):
 
 def _stp_edge(m, line, ctx, iface):
     _set(iface, "stp_edge", True, line)
+    ctx.rule(line, D)
+
+
+def _stp_edge_off(m, line, ctx, iface):
+    """Huawei `stp edged-port disable` <-> Cisco `no spanning-tree portfast` (never
+    `spanning-tree portfast disable`, which IOS-XE rejects)."""
+    _set(iface, "stp_edge", False, line)
     ctx.rule(line, D)
 
 
@@ -459,6 +494,8 @@ CISCO_SWITCHPORT_RULES = compile_rules(
         (r"^switchport\s+trunk\s+encapsulation\s+dot1q$", _not_needed_dot1q),
         (r"^switchport\s+nonegotiate$", _not_needed_nonegotiate),
         (r"^spanning-tree\s+portfast(\s+edge)?$", _stp_edge),
+        (r"^no\s+spanning-tree\s+portfast(\s+edge)?$", _stp_edge_off),
+        (r"^ip\s+verify\s+source$", _flag("ip_source_guard")),
         (r"^spanning-tree\s+bpduguard\s+enable$", _not_needed_bpduguard),
         (r"^switchport\s+port-security$", _flag("port_security")),
         (r"^switchport\s+port-security\s+maximum\s+(\d+)$", _port_security_max),
@@ -483,6 +520,9 @@ HUAWEI_SWITCHPORT_RULES = compile_rules(
         (r"^port\s+trunk\s+allow-pass\s+vlan\s+all$", _unconverted(REASON_ALLOW_ALL)),
         (r"^port\s+trunk\s+allow-pass\s+vlan\s+((?:\d+|to|\s)+)$", _trunk_list(parse_huawei_vlan_list, True)),
         (r"^stp\s+edged-port\s+enable$", _stp_edge),
+        (r"^stp\s+edged-port\s+disable$", _stp_edge_off),
+        (r"^ip\s+source\s+check\s+user-bind\s+enable$", _flag("ip_source_guard")),
+        (r"^arp\s+anti-attack\s+check\s+user-bind\s+trust$", _flag("dai_trusted")),
         (r"^port-security\s+enable$", _flag("port_security")),
         (r"^port-security\s+max-mac-num\s+(\d+)$", _port_security_max),
         (r"^port-security\s+protect-action\s+(protect|restrict|error-down)$", _port_security_action),

@@ -29,12 +29,19 @@ from app.core.renderers.cisco_iosxe import (
     normalize_huawei_leaks,
     advise_cisco_deploy,
     guard_ip_ssh_server_enable,
+    guard_empty_policy_map,
     guard_orphan_login_authentication,
+    guard_vlan_ip_verify_source,
+    order_global_stp,
     propagate_port_channel_l2,
 )
 from app.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
+    WARN_CISCO_EMPTY_POLICY_MAP,
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
+    WARN_CISCO_VLAN_IP_VERIFY,
+    WARN_SNMPV3_USER_MANUAL,
+    advise_snmpv3_users,
     WARN_INVALID_IPV4,
     WARN_PORT_CHANNEL_MEMBER_L2,
     WARN_SNMP_ACL_MISSING,
@@ -577,7 +584,10 @@ def _finalize(result: ConversionResult) -> ConversionResult:
         lines = order_eth_trunk(order_global_dhcp_snooping(close_views(result.lines)))
         lines = guard_eth_trunk_members(dedupe_ospf_router_id(order_lacp_static(order_undo_portswitch(lines))))
         lines = guard_snmp_acl_refs(guard_invalid_ipv4(advise_snmp_agent(lines)))
+        lines = advise_snmpv3_users(lines, Vendor.HUAWEI_VRP)
         result.lines = lines
+        if any(l.warning == WARN_SNMPV3_USER_MANUAL for l in lines) and WARN_SNMPV3_USER_MANUAL not in result.warnings:
+            result.warnings.append(WARN_SNMPV3_USER_MANUAL)
         if any(l.warning == WARN_INVALID_IPV4 for l in lines) and WARN_INVALID_IPV4 not in result.warnings:
             result.warnings.append(WARN_INVALID_IPV4)
         if (any(WARN_SNMP_ACL_MISSING in (l.warning or "") for l in lines)
@@ -586,8 +596,11 @@ def _finalize(result: ConversionResult) -> ConversionResult:
     elif result.target_vendor is Vendor.CISCO_IOS_XE:
         lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(normalize_huawei_leaks(result.lines)))
         lines = propagate_port_channel_l2(lines)
+        lines = order_global_stp(guard_vlan_ip_verify_source(lines))
+        lines = advise_snmpv3_users(guard_empty_policy_map(lines), Vendor.CISCO_IOS_XE)
         result.lines = lines
-        for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2):
+        for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2,
+                     WARN_CISCO_VLAN_IP_VERIFY, WARN_CISCO_EMPTY_POLICY_MAP, WARN_SNMPV3_USER_MANUAL):
             if any(l.warning == warn for l in lines) and warn not in result.warnings:
                 result.warnings.append(warn)
         if result.source_vendor is Vendor.HUAWEI_VRP:

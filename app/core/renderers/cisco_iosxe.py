@@ -20,6 +20,10 @@ from app.core.renderers.common import (
     WARN_STP_EDGE_DEFAULT,
     WARN_STP_RSTP,
     WARN_CISCO_VRRP,
+    WARN_CISCO_EMPTY_POLICY_MAP,
+    WARN_CISCO_PORTFAST_SYNTAX,
+    WARN_CISCO_VLAN_IP_VERIFY,
+    WARN_DAI_TRUST_DERIVED,
     WARN_TRACK_OBJECT_ASSIGNED,
     interface_header,
     WARN_ACL_NUMBER_ASSIGNED,
@@ -126,6 +130,15 @@ def _render_fhrp(w: LineWriter, iface: InterfaceIR, objects: dict[tuple[str, str
         for t in g.tracks:
             obj = objects[(t.interface.if_type, t.interface.number)][0]
             lines.append((f" {word} {g.vrid} track {obj} decrement {t.decrement}", t.source_line))
+        if word == "vrrp" and g.preempt is not None:
+            # Never `vrrp <g> timers preempt ...` (`timers` before `preempt` is invalid syntax).
+            if g.preempt is False:
+                text = f" no vrrp {g.vrid} preempt"
+            elif g.preempt_delay is not None:
+                text = f" vrrp {g.vrid} preempt delay minimum {g.preempt_delay}"
+            else:
+                text = f" vrrp {g.vrid} preempt"
+            lines.append((text, g.field_lines.get("preempt")))
         for i, (text, src) in enumerate(lines):
             w.cmd(text, T, src, WARN_CISCO_VRRP if word == "vrrp" and i == 0 else None)
 
@@ -192,6 +205,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR, obj
         w.cmd(f" ip ospf priority {iface.ospf_priority}", D, fl.get("ospf_priority"))
     if iface.stp_edge:
         w.cmd(" spanning-tree portfast", D, fl.get("stp_edge"))
+    elif iface.stp_edge is False:  # never `spanning-tree portfast disable` (invalid on IOS-XE)
+        w.cmd(" no spanning-tree portfast", D, fl.get("stp_edge"))
     if iface.port_security:
         w.cmd(" switchport port-security", D, fl.get("port_security"))
     if iface.port_security_max is not None:
@@ -204,6 +219,14 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR, obj
         w.cmd(" ip dhcp snooping trust", D, fl.get("dhcp_snooping_trusted"))
     elif iface.dhcp_snooping_trusted is False:
         w.cmd(" no ip dhcp snooping trust", D, fl.get("dhcp_snooping_trusted"))
+    if iface.dai_trusted:
+        w.cmd(" ip arp inspection trust", D, fl.get("dai_trusted"))
+    elif ir.dai_vlans and iface.dhcp_snooping_trusted and ir.source_vendor is Vendor.HUAWEI_VRP:
+        # Huawei DAI trusts every `dhcp snooping trusted` port; Cisco DAI needs its own trust line,
+        # otherwise ARP from the uplink is dropped. A translation of the source trust line.
+        w.cmd(" ip arp inspection trust", S, fl.get("dhcp_snooping_trusted"), WARN_DAI_TRUST_DERIVED)
+    if iface.ip_source_guard:
+        w.cmd(" ip verify source", D, fl.get("ip_source_guard"))
     for storm in iface.storm_control:
         level = f"{storm.max_percent}" if storm.min_percent == storm.max_percent else f"{storm.max_percent} {storm.min_percent}"
         w.cmd(f" storm-control {storm.traffic} level {level}", T, storm.source_line)
@@ -375,6 +398,9 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
             w.cmd("ip dhcp snooping", D, snooping.field_lines.get("enabled"))
         if snooping.vlans:
             w.cmd(f"ip dhcp snooping vlan {format_cisco_vlan_list(snooping.vlans)}", S, snooping.field_lines.get("vlans"))
+        w.separator()
+    if ir.dai_vlans:  # Huawei per-VLAN `arp anti-attack check user-bind enable`, aggregated
+        w.cmd(f"ip arp inspection vlan {format_cisco_vlan_list(ir.dai_vlans)}", S, ir.field_lines.get("dai_vlans"))
         w.separator()
 
     _render_acls(w, ir)
@@ -639,14 +665,122 @@ def _normalized_leak(text: str) -> Optional[str]:
     return None
 
 
+_PORTFAST_ON_OFF = re.compile(r"^spanning-tree\s+portfast\s+(enable|disable)$", re.IGNORECASE)
+
+
 def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
     """Top-level `sysname <name>` -> `hostname <name>`, and `interface range <type><prefix><a> to
     [<type>]<prefix><b>` -> `interface range <type><prefix><a> - <b>` (Cisco rejects Huawei's `to`).
-    Port numbers are kept verbatim; a range across different prefixes or types is left alone."""
+    Port numbers are kept verbatim; a range across different prefixes or types is left alone.
+    Interface `spanning-tree portfast enable|disable` (Huawei `stp edged-port enable|disable` leaking
+    through AI) -> `spanning-tree portfast` / `no spanning-tree portfast`."""
     out: list[RenderedLine] = []
     for line in lines:
-        fixed = None
-        if not line.is_comment and line.text.strip() and not line.text[:1].isspace():
-            fixed = _normalized_leak(line.text.strip())
+        text = line.text.strip()
+        if line.is_comment or not text:
+            out.append(line)
+            continue
+        if line.text[:1].isspace():
+            if m := _PORTFAST_ON_OFF.match(text):
+                indent = line.text[: len(line.text) - len(line.text.lstrip())]
+                fixed = "spanning-tree portfast" if m[1].lower() == "enable" else "no spanning-tree portfast"
+                out.append(line.model_copy(update={"text": f"{indent}{fixed}", "warning": WARN_CISCO_PORTFAST_SYNTAX}))
+                continue
+            out.append(line)
+            continue
+        fixed = _normalized_leak(text)
         out.append(line.model_copy(update={"text": fixed}) if fixed else line)
     return out
+
+
+_VLAN_HEADER = re.compile(r"^vlan\s+\d", re.IGNORECASE)
+_IP_VERIFY_SOURCE = re.compile(r"^ip\s+verify\s+source\b", re.IGNORECASE)
+
+
+def guard_vlan_ip_verify_source(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`ip verify source` exists only in Cisco interface mode; inside a `vlan <id>` block it fails with
+    `% Invalid input detected`. Any such line (rule or AI output) becomes a review comment with
+    `WARN_CISCO_VLAN_IP_VERIFY`."""
+    out: list[RenderedLine] = []
+    in_vlan = False
+    for line in lines:
+        text = line.text.strip()
+        if not line.is_comment and text and not line.text[:1].isspace():
+            in_vlan = bool(_VLAN_HEADER.match(text))
+            # A top-level `ip verify source` right after a VLAN header is still VLAN-mode input.
+            if not in_vlan and _IP_VERIFY_SOURCE.match(text) and out and _in_vlan_block(out):
+                out.append(_commented(line, WARN_CISCO_VLAN_IP_VERIFY))
+                in_vlan = True
+                continue
+        if in_vlan and not line.is_comment and _IP_VERIFY_SOURCE.match(text):
+            out.append(_commented(line, WARN_CISCO_VLAN_IP_VERIFY))
+            continue
+        out.append(line)
+    return out
+
+
+def _in_vlan_block(previous: list[RenderedLine]) -> bool:
+    """True when the last top-level command before this point opened a `vlan <id>` block (no `exit`)."""
+    for line in reversed(previous):
+        text = line.text.strip()
+        if line.is_comment or not text:
+            continue
+        if line.text[:1].isspace():
+            if text.lower() == "exit":
+                return False
+            continue
+        return bool(_VLAN_HEADER.match(text))
+    return False
+
+
+_GLOBAL_STP = re.compile(r"^spanning-tree\s+(?:mode|mst)\b", re.IGNORECASE)
+_ANY_IF_HEADER = re.compile(r"^interface\s", re.IGNORECASE)
+
+
+def order_global_stp(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Global `spanning-tree mode ...` and `spanning-tree mst ...` blocks (incl. the
+    `spanning-tree mst configuration` sub-mode; mostly AI output placed in source order) found after
+    the first `interface` block move, in order, to just before that first `interface` block (the global
+    Spanning-Tree section). Nothing is added or dropped."""
+    blocks = _top_level_blocks(lines)
+    first_if = next((s for s, _ in blocks if _ANY_IF_HEADER.match(lines[s].text.strip())), None)
+    if first_if is None:
+        return lines
+    moving = [(s, e) for s, e in blocks if s > first_if and _GLOBAL_STP.match(lines[s].text.strip())]
+    if not moving:
+        return lines
+    moved = {i for s, e in moving for i in range(s, e)}
+    out: list[RenderedLine] = []
+    for i, line in enumerate(lines):
+        if i == first_if:
+            for s, e in moving:
+                out.extend(lines[s:e])
+        if i not in moved:
+            out.append(line)
+    return out
+
+
+_POLICY_MAP = re.compile(r"^policy-map\s+(\S+)$", re.IGNORECASE)
+_SERVICE_POLICY = re.compile(r"^service-policy\s+(?:input|output)\s+(\S+)$", re.IGNORECASE)
+
+
+def guard_empty_policy_map(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """An applied (`service-policy input|output <name>`) `policy-map <name>` without any `class` line
+    does nothing on Cisco: typically the Huawei `traffic behavior` actions landed in a separate
+    `policy-map <behavior>` instead of under `class <classifier>`. Its header gets
+    `WARN_CISCO_EMPTY_POLICY_MAP` (never auto-merged)."""
+    applied = {m[1].lower() for l in lines if not l.is_comment and (m := _SERVICE_POLICY.match(l.text.strip()))}
+    if not applied:
+        return lines
+    flagged: set[int] = set()
+    for start, end in _top_level_blocks(lines):
+        m = _POLICY_MAP.match(lines[start].text.strip())
+        if not m or m[1].lower() not in applied:
+            continue
+        has_class = any(not l.is_comment and l.text.strip().lower().startswith("class ") for l in lines[start + 1:end])
+        if not has_class:
+            flagged.add(start)
+    if not flagged:
+        return lines
+    return [l.model_copy(update={"warning": WARN_CISCO_EMPTY_POLICY_MAP}) if i in flagged else l
+            for i, l in enumerate(lines)]

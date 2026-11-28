@@ -124,6 +124,10 @@ class VrrpGroupIR(BaseModel):
     protocol: str = "vrrp"  # "hsrp" (Cisco standby) | "vrrp"
     virtual_ip: Optional[IPv4Address] = None
     priority: Optional[int] = None
+    # Preemption: Huawei `vrrp vrid <g> preempt-mode [timer delay <s>]` / `preempt-mode disable`
+    # <-> Cisco `vrrp <g> preempt [delay minimum <s>]` / `no vrrp <g> preempt`. None = not stated.
+    preempt: Optional[bool] = None
+    preempt_delay: Optional[int] = None
     tracks: list[VrrpTrackIR] = Field(default_factory=list)
     field_lines: dict[str, int] = Field(default_factory=dict)
 
@@ -155,6 +159,10 @@ class InterfaceIR(BaseModel):
     port_security_action: Optional[str] = None  # neutral "protect" | "restrict" | "shutdown"
     port_security_sticky: Optional[bool] = None  # mac-address sticky (no MAC values)
     dhcp_snooping_trusted: Optional[bool] = None  # ip dhcp snooping trust <-> dhcp snooping trusted
+    # IP Source Guard: Cisco interface `ip verify source` <-> Huawei `ip source check user-bind enable`.
+    ip_source_guard: Optional[bool] = None
+    # DAI trust: Huawei `arp anti-attack check user-bind trust` -> Cisco `ip arp inspection trust`.
+    dai_trusted: Optional[bool] = None
     voice_vlan: Optional[int] = None  # switchport voice vlan <id> <-> voice-vlan <id> enable
     storm_control: list[StormControlIR] = Field(default_factory=list)
     # DHCP relay: Cisco `ip helper-address <ip>` <-> Huawei `dhcp relay server-ip <ip>` (source order).
@@ -496,6 +504,9 @@ class DeviceConfigIR(BaseModel):
     clock_timezone: Optional[ClockTimezoneIR] = None
     ssh_server: Optional[SshServerIR] = None
     dhcp_snooping: Optional[DhcpSnoopingIR] = None
+    # Dynamic ARP Inspection VLANs: Huawei per-VLAN `arp anti-attack check user-bind enable`
+    # (inside `vlan <id>`) -> one Cisco `ip arp inspection vlan <list>` (sorted).
+    dai_vlans: list[int] = Field(default_factory=list)
     # Global BPDU protection for edge ports: Cisco `spanning-tree portfast bpduguard default`
     # <-> Huawei `stp bpdu-protection` (system view only on Huawei S-series).
     stp_bpdu_protection: Optional[bool] = None
