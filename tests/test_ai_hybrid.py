@@ -251,7 +251,9 @@ class TestAiOnly:
         assert "ipv6 unicast-routing" in llm.sent and "hostname R1" in llm.sent  # everything (sanitized)
         assert result.effective_mode is AI_ONLY
         assert all(l.provenance is Provenance.AI for l in result.lines)
-        assert ai_cmds(result) == ["sysname R1", "interface GigabitEthernet0/0/1", " ip address 10.0.0.1 255.255.255.0"]
+        # the interface view is always closed with `quit` (AI provenance: never deployed unreviewed)
+        assert ai_cmds(result) == ["sysname R1", "interface GigabitEthernet0/0/1", " ip address 10.0.0.1 255.255.255.0",
+                                   "quit"]
         assert result.unconverted_items == []
         assert NOTICE_AI_REVIEW in result.notices
 

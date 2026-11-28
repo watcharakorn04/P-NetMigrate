@@ -34,6 +34,8 @@ First-hop redundancy (HSRP -> VRRP, with a protocol-change warning in the render
   standby <g> track <if> <dec>        <-> vrrp vrid <g> track interface <if> reduced <dec>
   standby <g> track <obj> decrement <dec> + global `track <obj> interface <if> line-protocol`
                                        -> vrrp vrid <g> track interface <if> reduced <dec>
+  Cisco VRRP `vrrp <g> ip|priority|track <obj> decrement <dec>` -> the same Huawei lines (no HSRP
+  warning); `vrrp <g> preempt` -> "ไม่ต้องใช้คำสั่งนี้" (Huawei VRRP preempts by default)
   The global `track` object has no Huawei command of its own (never a standalone `bfd track`):
   it is folded into the VRRP line; an object no converted HSRP line uses stays "แปลงไม่ได้".
 
@@ -107,7 +109,7 @@ REASON_LACP_NOT_TRUNK = "mode lacp-static ใช้ได้เฉพาะใ�
 FEATURE_PAGP = "EtherChannel แบบ PAgP หรือ LACP passive (รองรับเฉพาะ mode active และ mode on)"
 REASON_VRRP_PREEMPT = "VRRP ของ Huawei ทำ preempt เป็นค่าเริ่มต้นอยู่แล้ว"
 REASON_TRACK_UNUSED = reason_intentional(
-    "track object นี้ไม่ได้ถูกใช้โดยคำสั่ง standby ที่แปลงได้ — Huawei ไม่มีคำสั่ง track แยก "
+    "track object นี้ไม่ได้ถูกใช้โดยคำสั่ง standby / vrrp ที่แปลงได้ — Huawei ไม่มีคำสั่ง track แยก "
     "(ห้ามแปลงเป็น bfd track ที่ system-view) จึงรวมไว้ในคำสั่ง vrrp vrid ... track interface เท่านั้น"
 )
 REASON_TRACK_UNKNOWN = reason_intentional(
@@ -335,8 +337,12 @@ def _group(iface: InterfaceIR, vrid: int, protocol: str) -> VrrpGroupIR:
     return g
 
 
-def _protocol(ctx: ParseContext) -> str:
-    return "hsrp" if ctx.vendor is Vendor.CISCO_IOS_XE else "vrrp"
+def _protocol(ctx: ParseContext, line: Optional[Line] = None) -> str:
+    """Cisco `standby ...` is HSRP (mapped to VRRP with a warning); Cisco `vrrp <g> ...` and
+    every Huawei `vrrp vrid ...` line are VRRP already."""
+    if ctx.vendor is not Vendor.CISCO_IOS_XE:
+        return "vrrp"
+    return "vrrp" if line is not None and line.body.lower().startswith("vrrp") else "hsrp"
 
 
 def _valid_vrid(m, line, ctx, iface) -> Optional[int]:
@@ -355,7 +361,7 @@ def _vrrp_ip(m, line, ctx, iface):
     if address is None:
         ctx.unconverted(line, REASON_BAD_VALUE, iface.notes)
         return
-    g = _group(iface, vrid, _protocol(ctx))
+    g = _group(iface, vrid, _protocol(ctx, line))
     g.virtual_ip = address
     g.field_lines["virtual_ip"] = line.no
     ctx.rule(line, T)
@@ -369,7 +375,7 @@ def _vrrp_priority(m, line, ctx, iface):
     if not 1 <= priority <= MAX_VRRP_PRIORITY:
         ctx.unconverted(line, REASON_BAD_VALUE, iface.notes)
         return
-    g = _group(iface, vrid, _protocol(ctx))
+    g = _group(iface, vrid, _protocol(ctx, line))
     g.priority = priority
     g.field_lines["priority"] = line.no
     ctx.rule(line, T)
@@ -377,7 +383,7 @@ def _vrrp_priority(m, line, ctx, iface):
 
 def _add_track(iface: InterfaceIR, vrid: int, ref: InterfaceRef, decrement: int, line: Line, ctx: ParseContext,
                track_object: Optional[int] = None) -> None:
-    g = _group(iface, vrid, _protocol(ctx))
+    g = _group(iface, vrid, _protocol(ctx, line))
     g.tracks.append(VrrpTrackIR(interface=ref, decrement=decrement, track_object=track_object, source_line=line.no))
 
 
@@ -397,9 +403,10 @@ def _vrrp_track_interface(m, line, ctx, iface):
     ctx.rule(line, T)
 
 
-def _hsrp_track_object(m, line, ctx, iface):
-    """`standby <g> track <obj> decrement <dec>`: resolved against the global track objects
-    once the whole file is parsed (objects may be defined anywhere)."""
+def _track_object(m, line, ctx, iface):
+    """`standby <g> track <obj> decrement <dec>` (HSRP) or `vrrp <g> track <obj> decrement <dec>`
+    (Cisco VRRP): resolved against the global track objects once the whole file is parsed
+    (objects may be defined anywhere)."""
     vrid = _valid_vrid(m, line, ctx, iface)
     if vrid is None:
         return
@@ -418,7 +425,7 @@ def _resolve_track_objects(ctx: ParseContext) -> None:
     for line, iface, vrid, obj, decrement in ctx.data.get("track_refs", []):
         if obj in objects:
             _add_track(iface, vrid, objects[obj][0], decrement, line, ctx, track_object=obj)
-            group = _group(iface, vrid, _protocol(ctx))
+            group = _group(iface, vrid, _protocol(ctx, line))
             group.tracks.sort(key=lambda t: t.source_line or 0)  # keep source order
             used.add(obj)
         else:
@@ -433,8 +440,13 @@ _CISCO_FHRP = compile_rules(
         (r"^standby\s+(\d+)\s+ip\s+(\S+)$", _vrrp_ip),
         (r"^standby\s+(\d+)\s+priority\s+(\d+)$", _vrrp_priority),
         (r"^standby\s+\d+\s+preempt$", _not_needed(REASON_VRRP_PREEMPT)),
-        (r"^standby\s+(\d+)\s+track\s+(\d+)\s+decrement\s+(\d+)$", _hsrp_track_object),
+        (r"^standby\s+(\d+)\s+track\s+(\d+)\s+decrement\s+(\d+)$", _track_object),
         (rf"^standby\s+(\d+)\s+track\s+({interface_names.IF_NAME_PATTERN})\s+(\d+)$", _vrrp_track_interface),
+        # Cisco VRRP: same Huawei commands, no HSRP->VRRP warning.
+        (r"^vrrp\s+(\d+)\s+ip\s+(\S+)$", _vrrp_ip),
+        (r"^vrrp\s+(\d+)\s+priority\s+(\d+)$", _vrrp_priority),
+        (r"^vrrp\s+\d+\s+preempt$", _not_needed(REASON_VRRP_PREEMPT)),
+        (r"^vrrp\s+(\d+)\s+track\s+(\d+)\s+decrement\s+(\d+)$", _track_object),
     ]
 )
 _HUAWEI_FHRP = compile_rules(

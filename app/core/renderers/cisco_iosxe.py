@@ -241,6 +241,8 @@ def _render_bgp(w: LineWriter, ir: DeviceConfigIR) -> None:
     w.cmd(f"router bgp {bgp.asn}", S, src)
     if bgp.router_id:
         w.cmd(f" bgp router-id {bgp.router_id}", S, bgp.field_lines.get("router_id"))
+    if bgp.log_neighbor_changes:
+        w.cmd(" bgp log-neighbor-changes", T, bgp.field_lines.get("log_neighbor_changes"))
     # Cisco activates every neighbor for IPv4 unicast unless told otherwise. If the source
     # left some peers disabled, keep them disabled (never activate what the source did not).
     selective = any(not n.enabled for n in bgp.neighbors)

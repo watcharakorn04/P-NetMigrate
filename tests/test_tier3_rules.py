@@ -66,6 +66,7 @@ class TestBgpCiscoToHuawei:
             "  network 192.168.1.0 255.255.255.0",
             "  peer 10.0.0.2 enable",
             "  peer 10.0.0.6 enable",
+            " quit",
         ]
 
     def test_converted_lines_are_rule_structural(self):

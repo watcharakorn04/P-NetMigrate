@@ -624,6 +624,26 @@ cisco_stp_root = _single_line_handler(
 huawei_stp_root = _single_line_handler("huawei_stp_root", r"^stp\s+root\s+(primary|secondary)$", _huawei_stp_root)
 
 
+# ----------------------------------------------------------------------------- Dynamic ARP Inspection
+
+REASON_DAI_PER_VIEW = reason_intentional(
+    "Dynamic ARP Inspection (ip arp inspection vlan ...) ของ Cisco เปิดแบบ global ตามรายการ VLAN "
+    "แต่ Huawei VRP S-Series ต้องเปิด arp anti-attack check user-bind enable ทีละ interface หรือทีละ VLAN view "
+    "(ไม่มีคำสั่งเทียบเท่าใน system-view) และต้องมีตาราง DHCP snooping binding — ระบบไม่เดาว่าจะเปิดที่ใด "
+    "กรุณาตั้งค่าเองบนอุปกรณ์ปลายทาง"
+)
+
+
+def _cisco_arp_inspection(m, block: Block, ctx: ParseContext) -> None:
+    # Intentional: never auto-sent to AI in hybrid (auto_ai_eligible is False for this prefix).
+    ctx.unconverted(block.header, REASON_DAI_PER_VIEW, ctx.ir.notes)
+
+
+cisco_arp_inspection = _single_line_handler(
+    "cisco_arp_inspection", r"^ip\s+arp\s+inspection\s+vlan\s+\S.*$", _cisco_arp_inspection
+)
+
+
 def _syslog_source(vendor: Vendor):
     def apply(m, block: Block, ctx: ParseContext) -> None:
         ref = interface_names.resolve(m[1], vendor)
@@ -812,6 +832,7 @@ CISCO_HANDLERS: list[BlockHandler] = [
     cisco_clock, cisco_ssh_version, cisco_ssh_timeout, cisco_ssh_retries, cisco_ssh_source,
     cisco_dhcp_snooping, cisco_dhcp_snooping_vlan, cisco_bpdu_protection,
     cisco_stp_mode, cisco_stp_edge_default, cisco_stp_root, cisco_syslog_source, cisco_logging_trap,
+    cisco_arp_inspection,
 ]
 HUAWEI_HANDLERS: list[BlockHandler] = [
     huawei_rip, huawei_ntp, huawei_syslog, huawei_vty, huawei_console, huawei_stelnet, huawei_telnet,

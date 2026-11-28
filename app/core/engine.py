@@ -24,9 +24,11 @@ from pydantic import BaseModel
 from app.core.ir import ConversionMode, DeviceConfigIR, Provenance, RenderedLine, Vendor
 from app.core.parsers import ParseResult, parse_config
 from app.core.renderers import render_config
-from app.core.renderers.common import WARN_INVALID_IPV4, WARN_TWO_TUPLE_PORTS
+from app.core.renderers.common import WARN_INVALID_IPV4, WARN_SNMP_ACL_MISSING, WARN_TWO_TUPLE_PORTS
 from app.core.renderers.huawei_vrp import (
     advise_snmp_agent,
+    close_views,
+    guard_snmp_acl_refs,
     dedupe_ospf_router_id,
     guard_eth_trunk_members,
     guard_invalid_ipv4,
@@ -543,12 +545,15 @@ def _convert_selected(
 def _finalize(result: ConversionResult) -> ConversionResult:
     """Final assembly checks that hold for every mode (rule, hybrid, ai_only, user-selected)."""
     if result.target_vendor is Vendor.HUAWEI_VRP:
-        lines = order_eth_trunk(order_global_dhcp_snooping(result.lines))
+        lines = order_eth_trunk(order_global_dhcp_snooping(close_views(result.lines)))
         lines = guard_eth_trunk_members(dedupe_ospf_router_id(order_lacp_static(order_undo_portswitch(lines))))
-        lines = guard_invalid_ipv4(advise_snmp_agent(lines))
+        lines = guard_snmp_acl_refs(guard_invalid_ipv4(advise_snmp_agent(lines)))
         result.lines = lines
         if any(l.warning == WARN_INVALID_IPV4 for l in lines) and WARN_INVALID_IPV4 not in result.warnings:
             result.warnings.append(WARN_INVALID_IPV4)
+        if (any(WARN_SNMP_ACL_MISSING in (l.warning or "") for l in lines)
+                and WARN_SNMP_ACL_MISSING not in result.warnings):
+            result.warnings.append(WARN_SNMP_ACL_MISSING)
     return result
 
 

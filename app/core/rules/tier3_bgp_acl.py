@@ -6,6 +6,8 @@ module refuses to emit anything that might change behaviour without saying so.
 BGP (S — Huawei nests IPv4 unicast settings under `ipv4-family unicast`):
   router bgp <as>                      <-> bgp <as>
    bgp router-id <id>                  <-> router-id <id>
+   bgp log-neighbor-changes            <-> log-peer-change   (bgp view; never inside ipv4-family,
+                                                              never trap-modify-enable)
    neighbor <ip> remote-as <as>        <-> peer <ip> as-number <as>
    neighbor <ip> description <t>       <-> peer <ip> description <t>
    network <ip> [mask <m>]             <-> ipv4-family unicast / network <ip> <m>
@@ -120,6 +122,14 @@ def _bgp_router_id(m, line, ctx, bgp: BgpIR):
 _PEER_GROUP_REASON = reason_not_supported(FEATURE_PEER_GROUP)
 
 
+def _bgp_log_neighbor_changes(m, line, ctx, bgp: BgpIR):
+    """Cisco `bgp log-neighbor-changes` <-> Huawei `log-peer-change`, always at `bgp` view level
+    (never inside `ipv4-family unicast`, never `trap-modify-enable`)."""
+    bgp.log_neighbor_changes = True
+    bgp.field_lines.setdefault("log_neighbor_changes", line.no)
+    ctx.rule(line, T)
+
+
 def _neighbor_remote_as(m, line, ctx, bgp: BgpIR):
     address = parse_ipv4(m[1])
     if address is None:  # a peer-group name in place of an address
@@ -186,6 +196,7 @@ def _structural_ok(m, line, ctx, bgp: BgpIR):
 _CISCO_BGP_RULES = compile_rules(
     [
         (r"^bgp\s+router-id\s+(\S+)$", _bgp_router_id),
+        (r"^bgp\s+log-neighbor-changes$", _bgp_log_neighbor_changes),
         (r"^neighbor\s+(\S+)\s+remote-as\s+(\S+)$", _neighbor_remote_as),
         (r"^neighbor\s+(\S+)\s+description\s+(.+)$", _neighbor_description),
         (r"^neighbor\s+(\S+)\s+activate$", _activate),
@@ -206,6 +217,7 @@ _CISCO_BGP_RULES = compile_rules(
 _HUAWEI_BGP_RULES = compile_rules(
     [
         (r"^router-id\s+(\S+)$", _bgp_router_id),
+        (r"^log-peer-change$", _bgp_log_neighbor_changes),
         (r"^peer\s+(\S+)\s+as-number\s+(\S+)$", _neighbor_remote_as),
         (r"^peer\s+(\S+)\s+description\s+(.+)$", _neighbor_description),
         (r"^peer\s+(\S+)\s+enable$", _activate),

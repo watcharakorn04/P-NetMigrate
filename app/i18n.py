@@ -240,6 +240,10 @@ _EXACT: dict[str, str] = {
                        "add it (it is written as a comment advisory); check on the target device",
     R.WARN_INVALID_IPV4: "Removed: an IPv4 address/mask has an octet above 255 (e.g. an AI typo) — the command "
                          "would be rejected on the device; check and fix the value manually before use",
+    R.WARN_SNMP_ACL_MISSING: "snmp-agent group v3 references an ACL that is not in the converted file (the source ACL "
+                             "was blocked/unconverted, or never declared) — create the Basic ACL with the same number "
+                             "(2000–2999) on the target device first, otherwise SNMP access is not restricted as in "
+                             "the source; please check",
     R.WARN_SNMP_AGENT: "Cisco starts the SNMP agent with any snmp-server command, but Huawei needs snmp-agent — "
                        "the system does not add it (it is written as a comment advisory) and never converts SNMP "
                        "communities/users",
@@ -275,7 +279,7 @@ _EXACT: dict[str, str] = {
     T1I.REASON_CHANNEL_ON_VIRTUAL: "channel-group / eth-trunk can only be used on physical ports",
     T1I.REASON_LACP_NOT_TRUNK: "mode lacp-static is only valid inside interface Eth-Trunk",
     T1I.REASON_VRRP_PREEMPT: "Huawei VRRP already preempts by default",
-    T1I.REASON_TRACK_UNUSED: "Intentionally not converted: no converted standby command uses this track object — "
+    T1I.REASON_TRACK_UNUSED: "Intentionally not converted: no converted standby / vrrp command uses this track object — "
                              "Huawei has no separate track command (never a system-view bfd track), so it only "
                              "exists inside vrrp vrid ... track interface",
     T1I.REASON_TRACK_UNKNOWN: "Intentionally not converted: no interface line-protocol track object matches this "
@@ -285,6 +289,11 @@ _EXACT: dict[str, str] = {
     T2.REASON_STP_ROOT_CONFLICT: "Intentionally not converted: Huawei stp mode rstp has a single spanning tree for all "
                                  "VLANs, so it cannot be root primary and secondary at once — pick one role (or use "
                                  "MSTP: stp instance <id> root primary) and configure it manually",
+    T2.REASON_DAI_PER_VIEW: "Intentionally not converted: Cisco Dynamic ARP Inspection (ip arp inspection vlan ...) "
+                            "is enabled globally per VLAN list, but Huawei VRP S-Series requires arp anti-attack "
+                            "check user-bind enable per interface or per VLAN view (there is no system-view "
+                            "equivalent) and a DHCP snooping binding table — the system does not guess where to "
+                            "enable it; configure it manually on the target device",
     T2.REASON_STP_ROOT_NO_VLANS: "Intentionally not converted: Cisco needs a VLAN list in spanning-tree vlan <list> "
                                  "root, but Huawei stp root has none — the system does not guess the VLANs; "
                                  "configure it manually",

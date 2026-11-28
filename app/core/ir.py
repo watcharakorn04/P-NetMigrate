@@ -295,6 +295,7 @@ class BgpIR(BaseModel):
     neighbors: list[BgpNeighborIR] = Field(default_factory=list)
     networks: list[BgpNetworkIR] = Field(default_factory=list)
     redistribute: list[RedistributeIR] = Field(default_factory=list)
+    log_neighbor_changes: bool = False  # Cisco `bgp log-neighbor-changes` <-> Huawei `log-peer-change`
     source_lines: list[int] = Field(default_factory=list)
     field_lines: dict[str, int] = Field(default_factory=dict)
     notes: list[NoteIR] = Field(default_factory=list)

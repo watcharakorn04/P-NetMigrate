@@ -22,6 +22,8 @@ from app.core.renderers.common import (
     ADVISORY_DHCP_ENABLE,
     ADVISORY_DHCP_RELAY,
     ADVISORY_SNMP_AGENT,
+    ADVISORY_SNMP_ACL_MISSING,
+    WARN_SNMP_ACL_MISSING,
     WARN_DHCP_RELAY,
     WARN_OSPF_LOG_DETAIL,
     WARN_SNMP_AGENT,
@@ -166,8 +168,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
     if iface.shutdown is not None:
         w.cmd(" shutdown" if iface.shutdown else " undo shutdown", D, fl.get("shutdown"))
     w.notes(iface.notes)
-    if "exit" in fl:
-        w.exit_view(fl["exit"])
+    # Every interface / port-group view is closed with `quit`, written by the source or not.
+    w.exit_view(fl.get("exit", iface.source_lines[0]))
     w.separator()
 
 
@@ -260,6 +262,8 @@ def _render_bgp(w: LineWriter, ir: DeviceConfigIR) -> None:
     w.cmd(f"bgp {bgp.asn}", S, src)
     if bgp.router_id:
         w.cmd(f" router-id {bgp.router_id}", S, bgp.field_lines.get("router_id"))
+    if bgp.log_neighbor_changes:  # bgp view level: never inside ipv4-family, never trap-modify-enable
+        w.cmd(" log-peer-change", T, bgp.field_lines.get("log_neighbor_changes"))
     for n in bgp.neighbors:
         w.cmd(f" peer {n.address} as-number {n.remote_as}", S, n.source_line)
         if n.description:
@@ -274,8 +278,8 @@ def _render_bgp(w: LineWriter, ir: DeviceConfigIR) -> None:
         if n.enabled:
             w.cmd(f"  peer {n.address} enable", S, n.source_line, WARN_BGP_PEER_ENABLE, SYSTEM)
     w.notes(bgp.notes)
-    if "exit" in bgp.field_lines:
-        w.exit_view(bgp.field_lines["exit"], 2)  # ipv4-family view, then bgp view
+    # Always closed: ` quit` leaves the ipv4-family view, then `quit` leaves the bgp view.
+    w.exit_view(bgp.field_lines.get("exit", src), 2)
     w.separator()
 
 
@@ -318,8 +322,7 @@ def _render_vty(w: LineWriter, ir: DeviceConfigIR) -> None:
         if con.login_local:
             w.cmd(" authentication-mode aaa", D, fl.get("login_local"))
         w.notes(con.notes)
-        if "exit" in fl:
-            w.exit_view(fl["exit"])
+        w.exit_view(fl.get("exit", _first(con.source_lines)))  # always closed
         w.separator()
     ssh_lines = [v for v in ir.vty_lines if v.kind == "vty" and v.transport and "ssh" in v.transport]
     if ssh_lines:
@@ -341,8 +344,7 @@ def _render_vty(w: LineWriter, ir: DeviceConfigIR) -> None:
             protocol = "all" if len(vty.transport) > 1 else vty.transport[0]
             w.cmd(f" protocol inbound {protocol}", D, fl.get("transport"))
         w.notes(vty.notes)
-        if "exit" in fl:
-            w.exit_view(fl["exit"])
+        w.exit_view(fl.get("exit", _first(vty.source_lines)))  # always closed
         w.separator()
 
 
@@ -743,3 +745,93 @@ def order_eth_trunk(lines: list[RenderedLine]) -> list[RenderedLine]:
         rest = lines[:start] + lines[end:]
         lines = rest[:member] + block + rest[member:]
     return lines
+
+
+_CLOSED_VIEW_HEADER = re.compile(
+    r"^(interface|port-group|user-interface|radius-server\s+template|hwtacacs-server\s+template"
+    r"|stp\s+region-configuration|bgp)\b",
+    re.IGNORECASE,
+)
+_BGP_FAMILY = re.compile(r"^ipv4-family\b", re.IGNORECASE)
+
+
+def close_views(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Every Huawei sub-view block ends with an explicit `quit`.
+
+    Covers `interface`, `port-group`, `user-interface`, `radius-server template`,
+    `hwtacacs-server template`, `stp region-configuration` and `bgp <asn>`. Inside `bgp`, an
+    `ipv4-family ...` view nests one level deeper, so it is closed with ` quit` before the
+    `bgp` view is closed with `quit`. The renderer already closes its own blocks; AI output
+    (ai_only, or gap fills placed in source order) often omits the exit when the Cisco source
+    switches context without `exit`. A missing `quit` is added right after the block's last
+    command; it keeps the header's provenance when that is AI (so it is never deployed with an
+    unreviewed block), otherwise it is a rule line.
+    """
+    marker = H.comment_marker
+    out: list[RenderedLine] = []
+    i, n = 0, len(lines)
+    while i < n:
+        head = lines[i]
+        head_text = head.text.strip()
+        if head.is_comment or head.text[:1].isspace() or not _CLOSED_VIEW_HEADER.match(head_text):
+            out.append(head)
+            i += 1
+            continue
+        is_bgp = head_text.lower().startswith("bgp")
+        depth, last_cmd, j = 1, i, i + 1
+        while j < n and depth:
+            line, text = lines[j], lines[j].text.strip()
+            if line.is_comment:
+                if text == marker:
+                    break
+                j += 1
+                continue
+            if text.lower() == "quit":
+                depth -= 1
+            elif is_bgp and _BGP_FAMILY.match(text):
+                depth = 2
+            elif not line.text[:1].isspace():
+                break  # next top-level command: the block ended without its `quit`
+            last_cmd = j
+            j += 1
+        out.extend(lines[i:last_cmd + 1])
+        provenance = Provenance.AI if head.provenance is Provenance.AI else Provenance.RULE
+        for level in range(depth - 1, -1, -1):
+            out.append(RenderedLine(text=" " * level + "quit", provenance=provenance, category=S,
+                                    source_line=head.source_line))
+        out.extend(lines[last_cmd + 1:j])
+        i = j
+    return out
+
+
+_SNMP_GROUP_ACL = re.compile(r"^snmp-agent\s+group\s+v3\b.*\bacl\s+(\d+)\b", re.IGNORECASE)
+_ACL_DEFINITION = re.compile(r"^acl\s+(?:number\s+)?(\d+)\b", re.IGNORECASE)
+
+
+def guard_snmp_acl_refs(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """An `snmp-agent group v3 ... acl <num>` (rule or AI output) whose ACL is not defined by
+    any emitted `acl [number] <num>` command (the source ACL was blocked / unconverted, or was
+    never declared) gets `WARN_SNMP_ACL_MISSING` plus a SYSTEM comment advisory right after it,
+    so the admin creates the Basic ACL (2000–2999) before applying the SNMP group."""
+    defined = {
+        int(m[1]) for l in lines
+        if not l.is_comment and not l.text[:1].isspace() and (m := _ACL_DEFINITION.match(l.text.strip()))
+    }
+    out: list[RenderedLine] = []
+    for line in lines:
+        m = None if line.is_comment else _SNMP_GROUP_ACL.match(line.text.strip())
+        if m is None or int(m[1]) in defined:
+            out.append(line)
+            continue
+        flagged = line.model_copy()
+        if WARN_SNMP_ACL_MISSING not in (flagged.warning or ""):
+            flagged.warning = f"{flagged.warning} | {WARN_SNMP_ACL_MISSING}" if flagged.warning else WARN_SNMP_ACL_MISSING
+        out.append(flagged)
+        out.append(RenderedLine(
+            text=f"{H.comment_marker} {ADVISORY_SNMP_ACL_MISSING.format(num=m[1])}",
+            provenance=SYSTEM,
+            source_line=line.source_line,
+            is_comment=True,
+            warning=WARN_SNMP_ACL_MISSING,
+        ))
+    return out
