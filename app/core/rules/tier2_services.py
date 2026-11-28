@@ -74,6 +74,14 @@ DHCP relay (D, interface): ip helper-address <ip> <-> dhcp relay server-ip <ip>
                    (VRP S-series syntax; the renderer adds a comment advisory that `dhcp enable` is
                    needed in system-view and never adds that command itself)
   (Huawei) dhcp select relay -> "ไม่ต้องใช้คำสั่งนี้" (Cisco ip helper-address enables relay by itself)
+
+SNMPv3 group (T, H->C only):
+  snmp-agent group v3 <g> [privacy|authentication|noauthentication] [read-view <rv>] [write-view <wv>]
+      [notify-view <nv>] [acl <num>|acl name <n>]
+   -> snmp-server group <g> v3 priv|auth|noauth [read <rv>] [write <wv>] [notify <nv>] [access <acl>]
+  (no security keyword = noauth; Basic ACL numbers mapped by type like interface bindings; Huawei
+  ACL 2800-2999 and every Advanced ACL (Cisco `access` takes standard ACLs only) -> intentionally
+  "แปลงไม่ได้"; an ACL rejected as a whole drops the group line too)
 """
 
 from __future__ import annotations
@@ -854,6 +862,80 @@ HUAWEI_DHCP_RELAY_INTERFACE_RULES = compile_rules(
 )
 
 
+# ----------------------------------------------------------------------------- SNMPv3 group (H->C)
+
+_HUAWEI_SNMP_GROUP = r"^snmp-agent\s+group\s+v3\s+(\S+)((?:\s+\S+)*)$"
+_SNMP_SECURITY = {"privacy": "priv", "authentication": "auth", "noauthentication": "noauth", "noauth": "noauth"}
+REASON_SNMP_ACL_ADVANCED = reason_intentional(
+    "snmp-agent group v3 อ้างถึง Advanced ACL (3000–3999) แต่ snmp-server group ... access ของ Cisco รับได้เฉพาะ "
+    "Standard ACL — ระบบไม่เดาการแปลงกฎ กรุณาสร้าง Standard ACL และผูกกับ group นี้เองบนอุปกรณ์ปลายทาง"
+)
+_SNMP_VIEW_KEYS = {"read-view": "read_view", "write-view": "write_view", "notify-view": "notify_view"}
+
+
+def _huawei_snmp_group(m, block: Block, ctx: ParseContext) -> None:
+    """`snmp-agent group v3 <name> [privacy|authentication|noauthentication] [read-view <v>]
+    [write-view <v>] [notify-view <v>] [acl <num>|acl name <n>]` -> one SnmpGroupIR. Any other or
+    repeated clause -> "แปลงไม่ได้" (REASON_BAD_VALUE), never a partial group line."""
+    from app.core.ir import AclRefIR, SnmpGroupIR
+    from app.core.rules.tier3_bgp_acl import BASIC, _huawei_number_problem, huawei_number_to_ordinal
+
+    line = block.header
+    group = SnmpGroupIR(name=m[1], source_line=line.no)
+    tokens = m[2].split()
+    seen: set[str] = set()
+    i = 0
+    if tokens and tokens[0].lower() in _SNMP_SECURITY:
+        group.security = _SNMP_SECURITY[tokens[0].lower()]
+        i = 1
+    while i < len(tokens):
+        key = tokens[i].lower()
+        if key in seen or i + 1 >= len(tokens):
+            break
+        seen.add(key)
+        if key in _SNMP_VIEW_KEYS:
+            setattr(group, _SNMP_VIEW_KEYS[key], tokens[i + 1])
+            i += 2
+        elif key == "acl" and tokens[i + 1].lower() == "name" and i + 2 < len(tokens):
+            group.acl = AclRefIR(name=tokens[i + 2])
+            i += 3
+        elif key == "acl" and tokens[i + 1].isdigit():
+            problem = _huawei_number_problem(int(tokens[i + 1]))
+            if problem is not None:
+                ctx.unconverted(line, problem, ctx.ir.notes)
+                return
+            kind, ordinal = huawei_number_to_ordinal(int(tokens[i + 1]))
+            if kind != BASIC:
+                ctx.unconverted(line, REASON_SNMP_ACL_ADVANCED, ctx.ir.notes)
+                return
+            group.acl = AclRefIR(kind=kind, ordinal=ordinal)
+            i += 2
+        else:
+            break
+    if i != len(tokens):
+        ctx.unconverted(line, REASON_BAD_VALUE, ctx.ir.notes)
+        return
+    ctx.ir.snmp_groups.append(group)
+    ctx.rule(line, T)
+    if group.acl is not None:
+        ctx.add_finalizer(_finalize_snmp_group_acls)
+
+
+def _finalize_snmp_group_acls(ctx: ParseContext) -> None:
+    """A group whose ACL was rejected as a whole (REASON_ACL_PARTIAL) loses its rule label, like an
+    interface binding: never reference an ACL that is not emitted."""
+    from app.core.rules.tier3_bgp_acl import REASON_ACL_BINDING_DROPPED
+
+    partial = ctx.data.get("acl_partial", set())
+    for group in list(ctx.ir.snmp_groups):
+        if group.acl is not None and group.acl.key in partial:
+            ctx.ir.snmp_groups.remove(group)
+            ctx.demote(group.source_line, REASON_ACL_BINDING_DROPPED, ctx.ir.notes)
+
+
+huawei_snmp_group = _single_line_handler("huawei_snmp_group", _HUAWEI_SNMP_GROUP, _huawei_snmp_group)
+
+
 huawei_stelnet = _huawei_service_switch("huawei_stelnet", r"^stelnet\s+server\s+enable$", REASON_STELNET)
 huawei_telnet = _huawei_service_switch("huawei_telnet", r"^telnet\s+server\s+enable$", REASON_TELNET_SERVER)
 huawei_dhcp_service = _huawei_service_switch("huawei_dhcp_service", r"^dhcp\s+enable$", REASON_DHCP_SERVICE)
@@ -873,4 +955,5 @@ HUAWEI_HANDLERS: list[BlockHandler] = [
     huawei_clock, huawei_ssh_version, huawei_ssh_timeout, huawei_ssh_retries, huawei_ssh_source,
     huawei_dhcp_service, huawei_aaa_view, huawei_dhcp_snooping, huawei_bpdu_protection,
     huawei_stp_mode, huawei_stp_edge_default, huawei_stp_root, huawei_syslog_source, huawei_logging_trap,
+    huawei_snmp_group,
 ]

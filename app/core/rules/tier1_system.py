@@ -25,6 +25,10 @@
                                               as any snmp-server command is configured). C->H never
                                               emits it: final assembly writes the comment advisory
                                               `# แนะนำ: snmp-agent ...` instead (huawei_vrp.advise_snmp_agent)
+  (Huawei) snmp-agent sys-info version v1|v2c|v3|all ...
+                                           -> "ไม่ต้องใช้คำสั่งนี้" (Cisco enables SNMPv3 and generates the
+                                              local engine ID once `snmp-server group ... v3` exists; never a
+                                              bare `snmp-server engineID local`, see cisco_iosxe.guard_snmp_engine_id)
   logging synchronous (top level or inside  -> "ไม่ต้องใช้คำสั่งนี้" (VRP does not interrupt
     any line block, even an unclaimed one)      typed CLI input with logs by default)
   "!" comment                             <-> "#" comment             (D, comment prefix)
@@ -77,6 +81,11 @@ REASON_AAA_TACACS_GROUP = (
 )
 REASON_SNMP_AGENT = (
     "Cisco เปิด SNMP agent ให้อัตโนมัติเมื่อมีคำสั่ง snmp-server ใด ๆ จึงไม่มีคำสั่งเปิดบริการแยก"
+)
+REASON_SNMP_SYS_INFO_VERSION = (
+    "Cisco IOS-XE เปิด SNMP แต่ละเวอร์ชันเองตามคำสั่งที่ตั้ง: SNMPv3 เปิดใช้งานและสร้าง Engine ID ภายใน (local engine ID) "
+    "ให้อัตโนมัติเมื่อมี snmp-server group ... v3 (v1/v2c เปิดเมื่อมี community) จึงไม่มีคำสั่งเลือกเวอร์ชันแยก "
+    "— ห้ามใช้ snmp-server engineID local โดยไม่มีค่า Engine ID ฐานสิบหก (Cisco จะแจ้ง % Incomplete command)"
 )
 REASON_SERVICE_PASSWORD_ENCRYPTION = (
     "Huawei VRP เข้ารหัสรหัสผ่านที่ตั้งด้วย cipher ให้อัตโนมัติเป็นค่าเริ่มต้นอยู่แล้ว"
@@ -232,6 +241,7 @@ huawei_system = _system_handler(
         (_regex(r"^return$"), _plain(D)),
         (_regex(r"^quit$"), _not_needed(REASON_TOP_LEVEL_EXIT)),
         (_regex(r"^snmp-agent$"), _not_needed(REASON_SNMP_AGENT)),
+        (_regex(r"^snmp-agent\s+sys-info\s+version(?:\s+(?:v1|v2c|v3|all))+$"), _not_needed(REASON_SNMP_SYS_INFO_VERSION)),
         (_regex(r"^save(\s+force)?$"), _mark("save", T)),
     ],
 )

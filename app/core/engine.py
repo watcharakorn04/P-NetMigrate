@@ -41,6 +41,7 @@ from app.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
     WARN_CISCO_EMPTY_POLICY_MAP,
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
+    WARN_CISCO_SNMP_ENGINE_ID,
     WARN_CISCO_VLAN_IP_VERIFY,
     WARN_SNMPV3_USER_MANUAL,
     advise_snmpv3_users,
@@ -602,7 +603,8 @@ def _finalize(result: ConversionResult) -> ConversionResult:
         lines = advise_snmpv3_users(guard_empty_policy_map(lines), Vendor.CISCO_IOS_XE)
         result.lines = lines
         for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2,
-                     WARN_CISCO_VLAN_IP_VERIFY, WARN_CISCO_EMPTY_POLICY_MAP, WARN_SNMPV3_USER_MANUAL):
+                     WARN_CISCO_VLAN_IP_VERIFY, WARN_CISCO_EMPTY_POLICY_MAP, WARN_SNMPV3_USER_MANUAL,
+                     WARN_CISCO_SNMP_ENGINE_ID):
             if any(l.warning == warn for l in lines) and warn not in result.warnings:
                 result.warnings.append(warn)
         if result.source_vendor is Vendor.HUAWEI_VRP:

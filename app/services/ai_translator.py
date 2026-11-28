@@ -419,6 +419,13 @@ _TARGET_EXTRA_RULES = {
         "inside the interface; NEVER output a bare 'ospf network ...' line.\n"
         "- SNMP views: Huawei 'snmp-agent mib-view included|excluded <view> <oid>' -> 'snmp-server view <view> "
         "<oid> included|excluded'; NEVER output 'ip snmp mib-view'.\n"
+        "- SNMP version / engine ID: Huawei 'snmp-agent sys-info version v3' (or v1/v2c/all) has NO Cisco "
+        "command; Cisco IOS-XE enables SNMPv3 and generates the local engine ID once 'snmp-server group <g> "
+        "v3 ...' exists. NEVER output 'snmp-server engineID local' without a hexadecimal engine ID (it causes "
+        "'% Incomplete command').\n"
+        "- SNMPv3 groups: 'snmp-agent group v3 <g> privacy|authentication [read-view <rv>] [write-view <wv>] "
+        "[notify-view <nv>] [acl <n>]' -> ONE line 'snmp-server group <g> v3 priv|auth [read <rv>] [write <wv>] "
+        "[notify <nv>] [access <acl>]'; never split or duplicate it.\n"
     ),
 }
 

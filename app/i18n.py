@@ -210,6 +210,15 @@ _EXACT: dict[str, str] = {
                               "(there is no aaa-enable)",
     T1S.REASON_SNMP_AGENT: "Cisco starts the SNMP agent automatically once any snmp-server command is set, "
                            "so there is no separate command to enable it",
+    T1S.REASON_SNMP_SYS_INFO_VERSION: "Cisco IOS-XE enables each SNMP version from the commands configured: SNMPv3 "
+                                      "is enabled and the local engine ID is generated automatically once "
+                                      "snmp-server group ... v3 exists (v1/v2c once a community exists), so there is "
+                                      "no version-selection command — never use snmp-server engineID local without a "
+                                      "hexadecimal engine ID (Cisco reports % Incomplete command)",
+    T2.REASON_SNMP_ACL_ADVANCED: "Intentionally not converted: snmp-agent group v3 references an Advanced ACL "
+                                 "(3000–3999), but Cisco snmp-server group ... access accepts standard ACLs only — "
+                                 "the system does not guess the rule conversion; create a standard ACL and bind it "
+                                 "to this group manually on the target device",
     T1V.REASON_BPDUGUARD_INTERFACE: "On Huawei S-series stp bpdu-protection is a system-view command only (it protects "
                                     "every port with stp edged-port enable), so it is never written inside an "
                                     "interface/port-group — if needed, configure stp bpdu-protection in system-view "
@@ -279,7 +288,10 @@ _EXACT: dict[str, str] = {
     R.WARN_CISCO_NO_SSH_SERVER_ENABLE: "Removed: Cisco IOS/IOS-XE has no ip ssh server enable command — SSH starts "
                                        "by itself once ip domain name and an RSA key (crypto key generate rsa) "
                                        "exist (optionally ip ssh version 2); configure it on the target device",
-    R.WARN_CISCO_AAA_LIST_MISSING: "Removed: login authentication refers to an AAA method list that is not in the "
+    R.WARN_CISCO_SNMP_ENGINE_ID: "Removed: snmp-server engineID local needs a hexadecimal engine ID, otherwise Cisco "
+                                 "reports % Incomplete command — Cisco IOS-XE generates the local engine ID by "
+                                 "itself once snmp-server group ... v3 is configured, so this command is not needed",
+    R.WARN_CISCO_AAA_LIST_MISSING:"Removed: login authentication refers to an AAA method list that is not in the "
                                    "converted file (aaa new-model and aaa authentication login <list> ... are "
                                    "required) — Cisco reports % AAA: Warning: authentication list is not defined "
                                    "and admins may be locked out; use login local (when local users exist) or "

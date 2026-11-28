@@ -416,6 +416,21 @@ class SnmpViewIR(BaseModel):
     source_line: Optional[int] = None
 
 
+class SnmpGroupIR(BaseModel):
+    """SNMPv3 group (H->C): Huawei `snmp-agent group v3 <name> [privacy|authentication|noauthentication]
+    [read-view <v>] [write-view <v>] [notify-view <v>] [acl <num>|acl name <n>]` -> Cisco
+    `snmp-server group <name> v3 priv|auth|noauth [read <v>] [write <v>] [notify <v>] [access <acl>]`.
+    Never credential-bearing (users are stripped by secret_stripper)."""
+
+    name: str
+    security: str = "noauth"  # "priv" | "auth" | "noauth"
+    read_view: Optional[str] = None
+    write_view: Optional[str] = None
+    notify_view: Optional[str] = None
+    acl: Optional[AclRefIR] = None
+    source_line: Optional[int] = None
+
+
 class ClockTimezoneIR(BaseModel):
     """`clock timezone ICT 7 0` <-> `clock timezone ICT add 07:00:00` (offset east of UTC)."""
 
@@ -488,6 +503,7 @@ class DeviceConfigIR(BaseModel):
     # Huawei `snmp-agent sys-info location <text>`. Never credential-bearing.
     snmp_location: Optional[str] = None
     snmp_views: list[SnmpViewIR] = Field(default_factory=list)  # in source order
+    snmp_groups: list[SnmpGroupIR] = Field(default_factory=list)  # SNMPv3 groups, in source order
     vlans: list[VlanIR] = Field(default_factory=list)  # kept sorted by vlan_id
     interfaces: list[InterfaceIR] = Field(default_factory=list)
     ospf: Optional[OspfIR] = None

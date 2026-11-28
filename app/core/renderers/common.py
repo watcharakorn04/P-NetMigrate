@@ -236,6 +236,10 @@ WARN_CISCO_NO_SSH_SERVER_ENABLE = (
     "ตัดออก: Cisco IOS/IOS-XE ไม่มีคำสั่ง ip ssh server enable — SSH เปิดใช้งานเองเมื่อมี ip domain name "
     "และ RSA key (crypto key generate rsa) แล้ว (เพิ่ม ip ssh version 2 ได้ตามต้องการ) กรุณาตั้งค่าเองบนอุปกรณ์ปลายทาง"
 )
+WARN_CISCO_SNMP_ENGINE_ID = (
+    "ตัดออก: snmp-server engineID local ต้องตามด้วย Engine ID ฐานสิบหก มิฉะนั้น Cisco จะแจ้ง % Incomplete command "
+    "— Cisco IOS-XE สร้าง local engine ID ให้อัตโนมัติเมื่อมี snmp-server group ... v3 จึงไม่ต้องใช้คำสั่งนี้"
+)
 WARN_CISCO_AAA_LIST_MISSING = (
     "ตัดออก: login authentication อ้างถึง AAA method list ที่ไม่มีในไฟล์ที่แปลงแล้ว (ต้องมี aaa new-model และ "
     "aaa authentication login <list> ...) — Cisco จะแจ้ง % AAA: Warning: authentication list is not defined "

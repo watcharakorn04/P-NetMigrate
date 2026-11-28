@@ -11,6 +11,7 @@ from app.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
     WARN_CISCO_DTP_DEFAULT,
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
+    WARN_CISCO_SNMP_ENGINE_ID,
     WARN_CISCO_ACCESS_MODE_ADDED,
     WARN_CISCO_PORT_NUMBERING,
     WARN_CISCO_TRUNK_ENCAP,
@@ -405,6 +406,17 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
 
     _render_acls(w, ir)
 
+    for group in ir.snmp_groups:  # after the ACLs they reference
+        parts = [f"snmp-server group {group.name} v3 {group.security}"]
+        for word, view in (("read", group.read_view), ("write", group.write_view), ("notify", group.notify_view)):
+            if view:
+                parts.append(f"{word} {view}")
+        if group.acl is not None:
+            parts.append(f"access {_acl_ref_text(group.acl)}")
+        w.cmd(" ".join(parts), T, group.source_line)
+    if ir.snmp_groups:
+        w.separator()
+
     objects = _render_track_objects(w, ir)  # global track objects before the HSRP/VRRP lines using them
     for iface in ir.interfaces:
         _render_interface(w, ir, iface, objects)
@@ -684,6 +696,9 @@ def _normalized_leak(text: str) -> Optional[str]:
     return None
 
 
+# `snmp-server engineID local` needs a hex engine ID; bare (or with a non-hex word) it fails with
+# `% Incomplete command` (AI output for Huawei `snmp-agent sys-info version v3`).
+_BARE_ENGINE_ID = re.compile(r"^snmp-server\s+engine[iI][dD]\s+local(?!\s+[0-9A-Fa-f]{10,64}\s*$).*$", re.IGNORECASE)
 _PORTFAST_ON_OFF = re.compile(r"^spanning-tree\s+portfast\s+(enable|disable)$", re.IGNORECASE)
 
 
@@ -696,7 +711,9 @@ def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
     Also: `interface Vlanif<id>` -> `interface Vlan<id>`; `class-map match-or <name>` (Huawei
     `operator or`) -> `class-map match-any <name>`; `ip snmp mib-view <args>` -> `snmp-server view <args>`
     (Huawei argument order `included|excluded <view> <oid>` reordered); interface-level
-    `ospf network <type>` -> `ip ospf network <type>` (`p2p` -> `point-to-point`)."""
+    `ospf network <type>` -> `ip ospf network <type>` (`p2p` -> `point-to-point`). A top-level
+    `snmp-server engineID local` without a hex engine ID becomes a review comment with
+    `WARN_CISCO_SNMP_ENGINE_ID` (Cisco answers `% Incomplete command`)."""
     out: list[RenderedLine] = []
     in_interface = False
     for line in lines:
@@ -715,6 +732,10 @@ def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
                 out.append(line.model_copy(update={"text": f"{indent}ip ospf network {kind}"}))
                 continue
             out.append(line)
+            continue
+        if _BARE_ENGINE_ID.match(text):
+            out.append(_commented(line, WARN_CISCO_SNMP_ENGINE_ID))
+            in_interface = False
             continue
         fixed = _normalized_leak(text)
         in_interface = bool(_ANY_IF_HEADER.match(fixed or text))
