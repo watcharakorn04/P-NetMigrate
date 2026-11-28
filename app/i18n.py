@@ -200,6 +200,9 @@ _EXACT: dict[str, str] = {
                        "(optionally ip ssh version 2), which must be done on the target device",
     T2.REASON_TELNET_SERVER: "Cisco already serves Telnet on VTY lines; it is controlled by transport input",
     T2.REASON_DHCP_SERVICE: "Cisco runs the DHCP service (service dhcp) by default",
+    T2.REASON_HUAWEI_AAA_VIEW: "Huawei aaa only enters the AAA view — do not emit a bare aaa line on Cisco IOS "
+                               "(it causes % Incomplete command.); the commands inside are converted/reviewed "
+                               "line by line",
     T2.REASON_DHCP_SELECT_RELAY: "Cisco enables DHCP relay on the port by itself when ip helper-address is set",
     T1S.REASON_AAA_TACACS_GROUP: "Huawei VRP uses hwtacacs-server template <name> directly and has no separate "
                                  "server-group command (never acs-group)",

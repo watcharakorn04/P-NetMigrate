@@ -137,6 +137,10 @@ REASON_STELNET = (
 )
 REASON_TELNET_SERVER = "Cisco เปิดบริการ Telnet บน VTY อยู่แล้ว ควบคุมด้วย transport input"
 REASON_DHCP_SERVICE = "Cisco เปิดบริการ DHCP (service dhcp) เป็นค่าเริ่มต้นอยู่แล้ว"
+REASON_HUAWEI_AAA_VIEW = (
+    "คำสั่ง aaa ของ Huawei ใช้เพื่อเข้าสู่ AAA view เท่านั้น — ไม่ต้องเขียน aaa เดี่ยว ๆ บน Cisco IOS "
+    "(จะเกิด % Incomplete command.) คำสั่งย่อยภายในต้องแปลง/ตรวจสอบแยกทีละบรรทัด"
+)
 
 FEATURE_RIP_AUTH = "การยืนยันตัวตน RIP (Authentication)"
 FEATURE_RIP_TIMERS = "คำสั่งปรับจังหวะเวลา RIP (Timers)"
@@ -826,6 +830,8 @@ HUAWEI_DHCP_RELAY_INTERFACE_RULES = compile_rules(
 huawei_stelnet = _huawei_service_switch("huawei_stelnet", r"^stelnet\s+server\s+enable$", REASON_STELNET)
 huawei_telnet = _huawei_service_switch("huawei_telnet", r"^telnet\s+server\s+enable$", REASON_TELNET_SERVER)
 huawei_dhcp_service = _huawei_service_switch("huawei_dhcp_service", r"^dhcp\s+enable$", REASON_DHCP_SERVICE)
+# Bare `aaa` only enters the AAA view; its children stay unconverted (REASON_NO_RULE) as before.
+huawei_aaa_view = _huawei_service_switch("huawei_aaa_view", r"^aaa$", REASON_HUAWEI_AAA_VIEW)
 
 # Handlers for the RIP block before the generic single-line ones (no pattern overlap today).
 CISCO_HANDLERS: list[BlockHandler] = [
@@ -838,6 +844,6 @@ CISCO_HANDLERS: list[BlockHandler] = [
 HUAWEI_HANDLERS: list[BlockHandler] = [
     huawei_rip, huawei_ntp, huawei_syslog, huawei_vty, huawei_console, huawei_stelnet, huawei_telnet,
     huawei_clock, huawei_ssh_version, huawei_ssh_timeout, huawei_ssh_retries, huawei_ssh_source,
-    huawei_dhcp_service, huawei_dhcp_snooping, huawei_bpdu_protection,
+    huawei_dhcp_service, huawei_aaa_view, huawei_dhcp_snooping, huawei_bpdu_protection,
     huawei_stp_mode, huawei_stp_edge_default, huawei_stp_root, huawei_syslog_source, huawei_logging_trap,
 ]
