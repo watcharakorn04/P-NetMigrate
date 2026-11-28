@@ -199,7 +199,7 @@ ADVISORY_DHCP_RELAY = (
 )
 WARN_DHCP_RELAY = (
     "Huawei ต้องสั่ง dhcp enable ใน system-view ก่อน DHCP relay จะทำงาน — ระบบไม่เติมคำสั่งนี้ให้เอง "
-    "(เขียนไว้เป็นคำแนะนำใน Comment) บางรุ่น/บางเวอร์ชันต้องสั่ง dhcp select relay ในพอร์ตด้วย กรุณาตรวจสอบ"
+    "(เขียนไว้เป็นคำแนะนำใน Comment) กรุณาตรวจสอบบนอุปกรณ์ปลายทาง"
 )
 ADVISORY_SNMP_AGENT = (
     "แนะนำ: snmp-agent — Huawei ต้องเปิดบริการ SNMP agent ด้วยคำสั่งนี้ใน system-view (ระบบไม่เติมคำสั่งนี้ให้เอง)"

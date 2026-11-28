@@ -411,6 +411,8 @@ class SshServerIR(BaseModel):
     version2_only: Optional[bool] = None  # ip ssh version 2 <-> ssh server compatible-ssh1x disable
     timeout: Optional[int] = None  # ip ssh time-out <s> <-> ssh server timeout <s>
     auth_retries: Optional[int] = None  # ip ssh authentication-retries <n> <-> ssh server authentication-retries <n>
+    # ip ssh source-interface <if> <-> ssh server source-interface <if> (never `source-ip`: wider S-series support)
+    source_interface: Optional[InterfaceRef] = None
     field_lines: dict[str, int] = Field(default_factory=dict)
 
 

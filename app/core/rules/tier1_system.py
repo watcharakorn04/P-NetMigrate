@@ -15,6 +15,7 @@
                                               IPv4 by default; there is no `ip routing`)
   enable (bare, not enable secret/password) -> "ไม่ต้องใช้คำสั่งนี้" (no separate exec modes)
   service password-encryption              -> "ไม่ต้องใช้คำสั่งนี้" (cipher encrypts by default)
+  aaa group server tacacs+ <name> (block)  -> "ไม่ต้องใช้คำสั่งนี้" (VRP uses hwtacacs-server template directly)
   aaa new-model                            -> "ไม่ต้องใช้คำสั่งนี้" (VRP runs AAA by default and has no
                                               `aaa-enable` / AAA on-switch command)
   (Huawei) snmp-agent (bare)               -> "ไม่ต้องใช้คำสั่งนี้" (Cisco starts the SNMP agent as soon
@@ -67,6 +68,9 @@ REASON_ENABLE = (
 )
 REASON_AAA_NEW_MODEL = (
     "Huawei VRP เปิดใช้งาน AAA เป็นค่าเริ่มต้นอยู่แล้ว และไม่มีคำสั่งเปิด AAA แยก (ไม่มี aaa-enable)"
+)
+REASON_AAA_TACACS_GROUP = (
+    "Huawei VRP ใช้ hwtacacs-server template <name> โดยตรง ไม่มีคำสั่งสร้างกลุ่มเซิร์ฟเวอร์แยก (ไม่มี acs-group)"
 )
 REASON_SNMP_AGENT = (
     "Cisco เปิด SNMP agent ให้อัตโนมัติเมื่อมีคำสั่ง snmp-server ใด ๆ จึงไม่มีคำสั่งเปิดบริการแยก"
@@ -290,7 +294,20 @@ def _banner_handler(name: str, vendor: Vendor) -> BlockHandler:
 
 
 cisco_banner = _banner_handler("cisco_banner", Vendor.CISCO_IOS_XE)
+
+_CISCO_TACACS_GROUP = re.compile(r"^aaa\s+group\s+server\s+tacacs\+\s+\S+$", re.IGNORECASE)
+
+
+def cisco_aaa_tacacs_group(block: Block, ctx: ParseContext) -> bool:
+    """`aaa group server tacacs+ <name>` (and its `server name ...` children) -> "ไม่ต้องใช้คำสั่งนี้":
+    VRP references the `hwtacacs-server template <name>` directly, there is no group object."""
+    if not _CISCO_TACACS_GROUP.match(block.header.body):
+        return False
+    for line in block.lines():
+        if line.no not in ctx.status:
+            ctx.not_needed(line, REASON_AAA_TACACS_GROUP, ctx.ir.notes)
+    return True
 huawei_banner = _banner_handler("huawei_banner", Vendor.HUAWEI_VRP)
 
-CISCO_HANDLERS: list[BlockHandler] = [cisco_system, cisco_banner]
+CISCO_HANDLERS: list[BlockHandler] = [cisco_system, cisco_banner, cisco_aaa_tacacs_group]
 HUAWEI_HANDLERS: list[BlockHandler] = [huawei_system, huawei_banner]

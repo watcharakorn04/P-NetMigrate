@@ -200,6 +200,8 @@ _EXACT: dict[str, str] = {
     T2.REASON_TELNET_SERVER: "Cisco already serves Telnet on VTY lines; it is controlled by transport input",
     T2.REASON_DHCP_SERVICE: "Cisco runs the DHCP service (service dhcp) by default",
     T2.REASON_DHCP_SELECT_RELAY: "Cisco enables DHCP relay on the port by itself when ip helper-address is set",
+    T1S.REASON_AAA_TACACS_GROUP: "Huawei VRP uses hwtacacs-server template <name> directly and has no separate "
+                                 "server-group command (never acs-group)",
     T1S.REASON_AAA_NEW_MODEL: "Huawei VRP runs AAA by default and has no separate command to enable it "
                               "(there is no aaa-enable)",
     T1S.REASON_SNMP_AGENT: "Cisco starts the SNMP agent automatically once any snmp-server command is set, "
@@ -235,8 +237,7 @@ _EXACT: dict[str, str] = {
     R.WARN_DHCP_ENABLE: "Huawei needs dhcp enable before dhcp snooping enable — the system does not add it "
                         "(it is written as a comment advisory); check on the target device",
     R.WARN_DHCP_RELAY: "Huawei needs dhcp enable in system-view before DHCP relay works — the system does not "
-                       "add it (it is written as a comment advisory). Some models/versions also need dhcp select "
-                       "relay on the port; please check",
+                       "add it (it is written as a comment advisory); check on the target device",
     R.WARN_SNMP_AGENT: "Cisco starts the SNMP agent with any snmp-server command, but Huawei needs snmp-agent — "
                        "the system does not add it (it is written as a comment advisory) and never converts SNMP "
                        "communities/users",

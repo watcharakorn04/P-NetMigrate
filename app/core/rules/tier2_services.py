@@ -466,6 +466,30 @@ def _ssh_number(attr: str, high: int):
     return apply
 
 
+def _ssh_source(vendor: Vendor):
+    def apply(m, block: Block, ctx: ParseContext) -> None:
+        ref = interface_names.resolve(m[1], vendor)
+        if ref is None:
+            ctx.unconverted(block.header, REASON_UNKNOWN_IF, ctx.ir.notes)
+            return
+        ssh = _ssh(ctx)
+        ssh.source_interface = ref
+        ssh.field_lines["source_interface"] = block.header.no
+        ctx.rule(block.header, D)
+
+    return apply
+
+
+cisco_ssh_source = _single_line_handler(
+    "cisco_ssh_source",
+    rf"^ip\s+ssh\s+source-interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$",
+    _ssh_source(Vendor.CISCO_IOS_XE),
+)
+huawei_ssh_source = _single_line_handler(
+    "huawei_ssh_source",
+    rf"^ssh\s+server\s+source-interface\s+({interface_names.IF_NAME_PATTERN}|\S+)$",
+    _ssh_source(Vendor.HUAWEI_VRP),
+)
 cisco_ssh_version = _single_line_handler("cisco_ssh_version", r"^ip\s+ssh\s+version\s+2$", _ssh_version2)
 cisco_ssh_timeout = _single_line_handler(
     "cisco_ssh_timeout", r"^ip\s+ssh\s+time-out\s+(\d+)$", _ssh_number("timeout", MAX_SSH_TIMEOUT)
@@ -771,13 +795,13 @@ huawei_dhcp_service = _huawei_service_switch("huawei_dhcp_service", r"^dhcp\s+en
 # Handlers for the RIP block before the generic single-line ones (no pattern overlap today).
 CISCO_HANDLERS: list[BlockHandler] = [
     cisco_rip, cisco_default_gateway, cisco_ntp, cisco_syslog, cisco_vty, cisco_console,
-    cisco_clock, cisco_ssh_version, cisco_ssh_timeout, cisco_ssh_retries,
+    cisco_clock, cisco_ssh_version, cisco_ssh_timeout, cisco_ssh_retries, cisco_ssh_source,
     cisco_dhcp_snooping, cisco_dhcp_snooping_vlan, cisco_bpdu_protection,
     cisco_stp_mode, cisco_stp_edge_default, cisco_stp_root, cisco_syslog_source, cisco_logging_trap,
 ]
 HUAWEI_HANDLERS: list[BlockHandler] = [
     huawei_rip, huawei_ntp, huawei_syslog, huawei_vty, huawei_console, huawei_stelnet, huawei_telnet,
-    huawei_clock, huawei_ssh_version, huawei_ssh_timeout, huawei_ssh_retries,
+    huawei_clock, huawei_ssh_version, huawei_ssh_timeout, huawei_ssh_retries, huawei_ssh_source,
     huawei_dhcp_service, huawei_dhcp_snooping, huawei_bpdu_protection,
     huawei_stp_mode, huawei_stp_edge_default, huawei_stp_root, huawei_syslog_source, huawei_logging_trap,
 ]

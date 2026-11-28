@@ -383,6 +383,8 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
             w.cmd(f"ip ssh time-out {ssh.timeout}", D, fl.get("timeout"))
         if ssh.auth_retries is not None:
             w.cmd(f"ip ssh authentication-retries {ssh.auth_retries}", D, fl.get("auth_retries"))
+        if ssh.source_interface is not None:
+            w.cmd(f"ip ssh source-interface {display_name(ssh.source_interface, C)}", D, fl.get("source_interface"))
         w.separator()
     _render_vty(w, ir)
 

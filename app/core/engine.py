@@ -31,6 +31,7 @@ from app.core.renderers.huawei_vrp import (
     guard_eth_trunk_members,
     order_eth_trunk,
     order_global_dhcp_snooping,
+    order_lacp_static,
     order_undo_portswitch,
 )
 from app.core.rules.interface_names import is_virtual
@@ -542,7 +543,7 @@ def _finalize(result: ConversionResult) -> ConversionResult:
     """Final assembly checks that hold for every mode (rule, hybrid, ai_only, user-selected)."""
     if result.target_vendor is Vendor.HUAWEI_VRP:
         lines = order_eth_trunk(order_global_dhcp_snooping(result.lines))
-        lines = guard_eth_trunk_members(dedupe_ospf_router_id(order_undo_portswitch(lines)))
+        lines = guard_eth_trunk_members(dedupe_ospf_router_id(order_lacp_static(order_undo_portswitch(lines))))
         lines = advise_snmp_agent(lines)
         result.lines = lines
     return result

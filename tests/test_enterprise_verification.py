@@ -129,7 +129,7 @@ class TestEtherChannel:
     def test_port_channel_becomes_eth_trunk_with_lacp_static(self):
         result = c2h(self.SRC)
         trunk = block(result, "interface Eth-Trunk1")
-        assert trunk[:2] == ["interface Eth-Trunk1", " description UPLINK"]
+        assert trunk[:3] == ["interface Eth-Trunk1", " mode lacp-static", " description UPLINK"]
         assert " mode lacp-static" in trunk
         assert trunk.index(" mode lacp-static") < trunk.index(" port link-type trunk")
         assert cmd(result, "mode lacp-static").provenance is RULE

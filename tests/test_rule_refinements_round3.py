@@ -205,8 +205,9 @@ class TestDhcpRelay:
     def test_maps_to_dhcp_relay_server_ip(self):
         result = c2h(self.SRC)
         assert block(result, "interface Vlanif10") == [
-            "interface Vlanif10", " ip address 10.10.10.1 255.255.255.0", " dhcp relay server-ip 10.0.0.10"]
-        assert block(result, "interface Vlanif20")[-2:] == [
+            "interface Vlanif10", " ip address 10.10.10.1 255.255.255.0", " dhcp select relay",
+            " dhcp relay server-ip 10.0.0.10"]
+        assert block(result, "interface Vlanif20")[-3:] == [" dhcp select relay",
             " dhcp relay server-ip 10.0.0.10", " dhcp relay server-ip 10.0.0.11"]
         assert not any("helper" in t or "ip relay" in t for t in commands(result))
 

@@ -88,10 +88,10 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
     w.cmd(interface_header(iface, H), D, iface.source_lines[0], interface_warnings(iface, name))
     if iface.routed:  # always first: VRP rejects L3 commands until the port leaves switch mode
         w.cmd(" undo portswitch", D, fl.get("routed"))
+    if iface.lacp_static:  # before any L2 port setting: VRP rejects a mode change once they are applied
+        w.cmd(" mode lacp-static", S, fl.get("lacp_static"))
     if iface.description:
         w.cmd(f" description {iface.description}", D, fl.get("description"))
-    if iface.lacp_static:
-        w.cmd(" mode lacp-static", S, fl.get("lacp_static"))
     if iface.channel_group is not None:
         w.cmd(f" eth-trunk {iface.channel_group}", S, fl.get("channel_group"), WARN_ETH_TRUNK_MEMBER)
     if iface.link_protocol:
@@ -141,6 +141,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
     if iface.ipv4:
         w.cmd(f" ip address {iface.ipv4.ip} {iface.ipv4.netmask}", D, fl.get("ipv4"))
     _render_vrrp(w, iface)  # after `ip address`: the virtual IP must sit in the interface subnet
+    if iface.dhcp_relay_servers:  # the port must be put in relay mode before the server IPs
+        w.cmd(" dhcp select relay", D, fl.get(f"dhcp_relay {iface.dhcp_relay_servers[0]}"))
     for server in iface.dhcp_relay_servers:  # VRP S-series syntax (never `ip relay address`)
         w.cmd(f" dhcp relay server-ip {server}", D, fl.get(f"dhcp_relay {server}"))
     if iface.dhcp_relay_servers and iface is next(i for i in ir.interfaces if i.dhcp_relay_servers):
@@ -301,6 +303,8 @@ def _render_ssh_server(w: LineWriter, ir: DeviceConfigIR) -> None:
         w.cmd(f"ssh server timeout {ssh.timeout}", D, fl.get("timeout"))
     if ssh.auth_retries is not None:
         w.cmd(f"ssh server authentication-retries {ssh.auth_retries}", D, fl.get("auth_retries"))
+    if ssh.source_interface is not None:
+        w.cmd(f"ssh server source-interface {display_name(ssh.source_interface, H)}", D, fl.get("source_interface"))
     w.separator()
 
 
@@ -594,6 +598,29 @@ def order_undo_portswitch(lines: list[RenderedLine]) -> list[RenderedLine]:
             continue
         line = lines.pop(hit)
         lines.insert(start + 1, line)
+    return lines
+
+
+_LACP_STATIC = re.compile(r"^mode\s+lacp-static$", re.IGNORECASE)
+
+
+def order_lacp_static(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`mode lacp-static` must be the FIRST command of `interface Eth-Trunk<id>` (only
+    `undo portswitch` may precede it): VRP rejects a working-mode change once L2 settings such
+    as `port link-type trunk` / `port trunk allow-pass` are applied. AI output may not respect
+    that, so move it right under the header (or right under `undo portswitch`)."""
+    lines = list(lines)
+    for start, end in _view_blocks(lines, _ETH_TRUNK_HEADER):
+        kids = _children(lines, start, end)
+        hit = next((k for k in kids if _LACP_STATIC.match(lines[k].text.strip())), None)
+        if hit is None:
+            continue
+        before = [k for k in kids if k < hit]
+        if all(_PORTSWITCH.match(lines[k].text.strip()) for k in before):
+            continue
+        line = lines.pop(hit)
+        portswitch = next((k for k in kids if k < hit and _PORTSWITCH.match(lines[k].text.strip())), None)
+        lines.insert(portswitch + 1 if portswitch is not None else start + 1, line)
     return lines
 
 
