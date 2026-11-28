@@ -407,7 +407,18 @@ _TARGET_EXTRA_RULES = {
         "'disable' -> ' no spanning-tree portfast'. NEVER output 'spanning-tree portfast enable' or 'spanning-tree portfast "
         "disable'.\n"
         "- MSTP: 'spanning-tree mode mst' and the 'spanning-tree mst configuration' block are global commands "
-        "and belong in the global Spanning-Tree section, before any 'interface' block.\n"
+        "and belong in the global Spanning-Tree section, before any 'interface' block. Keep the 'exit' that "
+        "closes 'spanning-tree mst configuration' directly after that block; NEVER write a bare 'exit' in "
+        "global configuration mode (it leaves '(config)#' and the following commands fail).\n"
+        "- SVIs: Huawei 'interface Vlanif<id>' -> 'interface Vlan<id>'; NEVER output 'Vlanif' on Cisco.\n"
+        "- Object tracking: 'track <obj_id> interface <cisco_if> line-protocol' is a GLOBAL command; place it "
+        "before 'interface Vlan<id>' (or the interface using it), NEVER inside an 'interface' block.\n"
+        "- QoS classifiers: Huawei 'traffic classifier <c> operator or' -> 'class-map match-any <c>' "
+        "('operator and' -> 'class-map match-all <c>'); NEVER output 'class-map match-or' (it does not exist).\n"
+        "- OSPF interface network type: Huawei 'ospf network-type p2p' -> ' ip ospf network point-to-point' "
+        "inside the interface; NEVER output a bare 'ospf network ...' line.\n"
+        "- SNMP views: Huawei 'snmp-agent mib-view included|excluded <view> <oid>' -> 'snmp-server view <view> "
+        "<oid> included|excluded'; NEVER output 'ip snmp mib-view'.\n"
     ),
 }
 

@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1353 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1387 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -145,9 +145,16 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    `propagate_port_channel_l2` copies existing Port-channel trunk lines onto its members, see Tier 1):
    `cisco_iosxe.normalize_huawei_leaks` (top-level `sysname <name>` → `hostname <name>`; `interface range
    <type><prefix><a> to [<type>]<prefix><b>` → `interface range <type><prefix><a> - <b>`, same prefix/type only;
-   provenance kept, so AI stays AI; the Cisco AI prompt also requires `hostname`, dash ranges, `logging trap
-   <level>` for `info-center source … log level <level>`, and keeping `interface Eth-Trunk<id>` `description`
-   lines on `interface Port-channel<id>`), `guard_ip_ssh_server_enable` (see Tier 2), `guard_vlan_ip_verify_source` (see Tier 1), `order_global_stp` (global `spanning-tree mode …` / `spanning-tree mst …` blocks, incl. `spanning-tree mst configuration`, found after the first `interface` move before it, unchanged), `guard_empty_policy_map` (an applied `policy-map` with no `class` gets `WARN_CISCO_EMPTY_POLICY_MAP`; the Cisco AI prompt requires Huawei `traffic behavior` actions directly under `class <classifier>` inside the applied `policy-map <policy>`, never a separate `policy-map <behavior>`), and `guard_orphan_login_authentication`, which
+   `interface Vlanif<id>` (any case) → `interface Vlan<id>`; `class-map match-or <name>` (Huawei `operator or`) →
+   `class-map match-any <name>`; `ip snmp mib-view <args>` → `snmp-server view <args>` (Huawei order
+   `included|excluded <view> <oid>` reordered to `<view> <oid> included|excluded`); indented `ospf network <type>`
+   inside an `interface` block → `ip ospf network <type>` (`p2p`/`p2mp`/`nbma` → `point-to-point`/
+   `point-to-multipoint`/`non-broadcast`); provenance kept, so AI stays AI; the Cisco AI prompt also requires `hostname`, dash ranges, `logging trap
+   <level>` for `info-center source … log level <level>`, keeping `interface Eth-Trunk<id>` `description`
+   lines on `interface Port-channel<id>`, `interface Vlan<id>` (never `Vlanif`), global `track <id> interface …`
+   before the interface, `class-map match-any` for `operator or`, `ip ospf network …` and `snmp-server view …`),
+   `hoist_nested_track` (an indented `track <id> interface <if> …` inside an `interface` block moves, unindented with
+   its provenance, to global config right before that `interface` header), `guard_ip_ssh_server_enable` (see Tier 2), `guard_vlan_ip_verify_source` (see Tier 1), `order_global_stp` (global `spanning-tree mode …` / `spanning-tree mst …` blocks, incl. `spanning-tree mst configuration`, found after the first `interface` move before it, unchanged; a column-0 `exit` right after `spanning-tree mst configuration` moves with it, never orphaned), `strip_stray_global_exit` (runs after `order_global_stp`: a column-0 `exit` while already in global config mode, i.e. no open `interface`/`line`/`vlan`/`router`/`policy-map` (+ nested `class`)/`class-map`/`ip access-list`/`spanning-tree mst configuration`/`track`/… sub-mode, is removed because it drops `(config)#` to `#` and the next command or `end` fails with `% Invalid input detected`; sub-mode exits, indented exits and banner bodies are kept), `guard_empty_policy_map` (an applied `policy-map` with no `class` gets `WARN_CISCO_EMPTY_POLICY_MAP`; the scan covers every line after the header, indented or not, skipping comments, `!` text and `exit` lines, and ends at the first column-0 non-policy-body command, so an unindented `class <name>` is no false positive; the Cisco AI prompt requires Huawei `traffic behavior` actions directly under `class <classifier>` inside the applied `policy-map <policy>`, never a separate `policy-map <behavior>`), and `guard_orphan_login_authentication`, which
    turns `login authentication <list>` inside `line con`/`line vty` into a review comment with
    `WARN_CISCO_AAA_LIST_MISSING` unless the output also has `aaa new-model` and
    `aaa authentication login <list> …` (the Cisco AI prompt forbids it too; use `login local` or manual AAA
@@ -302,6 +309,7 @@ tests/
   test_ai_only_safeguards.py  test_vrp_semantic_refinements.py  test_enterprise_core_upgrades.py
   test_cisco_target_refinements.py  test_huawei_cisco_medium_refinements.py
   test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
+  test_cisco_target_postprocessing.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

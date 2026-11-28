@@ -656,9 +656,28 @@ _RANGE_TO = re.compile(
 )
 
 
+_VLANIF_HEADER = re.compile(r"^interface\s+vlanif\s*(\d+)$", re.IGNORECASE)
+_CLASS_MAP_OR = re.compile(r"^class-map\s+(?:(type\s+\S+)\s+)?match-or\s+(\S+)$", re.IGNORECASE)
+_IP_SNMP_MIB_VIEW = re.compile(r"^ip\s+snmp\s+mib-view\s+(\S.*)$", re.IGNORECASE)
+_HUAWEI_VIEW_ARGS = re.compile(r"^(included|excluded)\s+(\S+)\s+(\S+)$", re.IGNORECASE)
+_OSPF_NETWORK = re.compile(r"^ospf\s+network(?:-type)?\s+(\S+)$", re.IGNORECASE)
+# Huawei OSPF network-type keywords -> Cisco `ip ospf network` keywords.
+_OSPF_NETWORK_TYPES = {"p2p": "point-to-point", "p2mp": "point-to-multipoint", "nbma": "non-broadcast"}
+
+
 def _normalized_leak(text: str) -> Optional[str]:
     if m := _SYSNAME.match(text):
         return f"hostname {m[1]}"
+    if m := _VLANIF_HEADER.match(text):
+        return f"interface Vlan{m[1]}"
+    if m := _CLASS_MAP_OR.match(text):
+        return f"class-map {m[1] + ' ' if m[1] else ''}match-any {m[2]}"
+    if m := _IP_SNMP_MIB_VIEW.match(text):
+        args = m[1].strip()
+        # Huawei order `included|excluded <view> <oid>` -> Cisco `<view> <oid> included|excluded`.
+        if v := _HUAWEI_VIEW_ARGS.match(args):
+            args = f"{v[2]} {v[3]} {v[1].lower()}"
+        return f"snmp-server view {args}"
     m = _RANGE_TO.match(text)
     if m and m[2] == m[5] and (m[4] is None or m[4].lower() == m[1].lower()):
         return f"interface range {m[1]}{m[2]}{m[3]} - {m[6]}"
@@ -673,23 +692,60 @@ def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
     [<type>]<prefix><b>` -> `interface range <type><prefix><a> - <b>` (Cisco rejects Huawei's `to`).
     Port numbers are kept verbatim; a range across different prefixes or types is left alone.
     Interface `spanning-tree portfast enable|disable` (Huawei `stp edged-port enable|disable` leaking
-    through AI) -> `spanning-tree portfast` / `no spanning-tree portfast`."""
+    through AI) -> `spanning-tree portfast` / `no spanning-tree portfast`.
+    Also: `interface Vlanif<id>` -> `interface Vlan<id>`; `class-map match-or <name>` (Huawei
+    `operator or`) -> `class-map match-any <name>`; `ip snmp mib-view <args>` -> `snmp-server view <args>`
+    (Huawei argument order `included|excluded <view> <oid>` reordered); interface-level
+    `ospf network <type>` -> `ip ospf network <type>` (`p2p` -> `point-to-point`)."""
     out: list[RenderedLine] = []
+    in_interface = False
     for line in lines:
         text = line.text.strip()
         if line.is_comment or not text:
             out.append(line)
             continue
         if line.text[:1].isspace():
+            indent = line.text[: len(line.text) - len(line.text.lstrip())]
             if m := _PORTFAST_ON_OFF.match(text):
-                indent = line.text[: len(line.text) - len(line.text.lstrip())]
                 fixed = "spanning-tree portfast" if m[1].lower() == "enable" else "no spanning-tree portfast"
                 out.append(line.model_copy(update={"text": f"{indent}{fixed}", "warning": WARN_CISCO_PORTFAST_SYNTAX}))
+                continue
+            if in_interface and (m := _OSPF_NETWORK.match(text)):
+                kind = _OSPF_NETWORK_TYPES.get(m[1].lower(), m[1])
+                out.append(line.model_copy(update={"text": f"{indent}ip ospf network {kind}"}))
                 continue
             out.append(line)
             continue
         fixed = _normalized_leak(text)
+        in_interface = bool(_ANY_IF_HEADER.match(fixed or text))
         out.append(line.model_copy(update={"text": fixed}) if fixed else line)
+    return out
+
+
+_NESTED_TRACK = re.compile(r"^track\s+\d+\s+interface\s+\S", re.IGNORECASE)
+
+
+def hoist_nested_track(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`track <id> interface <if> line-protocol` is a global command (it opens the track sub-mode). One
+    nested inside an `interface` block (mostly AI output, e.g. under `interface Vlan10`) moves out,
+    unindented and with its provenance, to just before that `interface` header. Nothing is dropped."""
+    moves: dict[int, list[RenderedLine]] = {}
+    moved: set[int] = set()
+    for start, end in _top_level_blocks(lines):
+        if not _ANY_IF_HEADER.match(lines[start].text.strip()):
+            continue
+        for i in range(start + 1, end):
+            line = lines[i]
+            if not line.is_comment and line.text[:1].isspace() and _NESTED_TRACK.match(line.text.strip()):
+                moves.setdefault(start, []).append(line.model_copy(update={"text": line.text.strip()}))
+                moved.add(i)
+    if not moves:
+        return lines
+    out: list[RenderedLine] = []
+    for i, line in enumerate(lines):
+        out.extend(moves.get(i, ()))
+        if i not in moved:
+            out.append(line)
     return out
 
 
@@ -735,6 +791,7 @@ def _in_vlan_block(previous: list[RenderedLine]) -> bool:
 
 _GLOBAL_STP = re.compile(r"^spanning-tree\s+(?:mode|mst)\b", re.IGNORECASE)
 _ANY_IF_HEADER = re.compile(r"^interface\s", re.IGNORECASE)
+_MST_CONFIGURATION = re.compile(r"^spanning-tree\s+mst\s+configuration$", re.IGNORECASE)
 
 
 def order_global_stp(lines: list[RenderedLine]) -> list[RenderedLine]:
@@ -746,7 +803,15 @@ def order_global_stp(lines: list[RenderedLine]) -> list[RenderedLine]:
     first_if = next((s for s, _ in blocks if _ANY_IF_HEADER.match(lines[s].text.strip())), None)
     if first_if is None:
         return lines
-    moving = [(s, e) for s, e in blocks if s > first_if and _GLOBAL_STP.match(lines[s].text.strip())]
+    moving: list[tuple[int, int]] = []
+    for n, (s, e) in enumerate(blocks):
+        if s <= first_if or not _GLOBAL_STP.match(lines[s].text.strip()):
+            continue
+        # A column-0 `exit` closing `spanning-tree mst configuration` moves with it (never orphaned).
+        if (_MST_CONFIGURATION.match(lines[s].text.strip()) and n + 1 < len(blocks)
+                and lines[blocks[n + 1][0]].text.strip().lower() == "exit"):
+            e = blocks[n + 1][1]
+        moving.append((s, e))
     if not moving:
         return lines
     moved = {i for s, e in moving for i in range(s, e)}
@@ -764,6 +829,30 @@ _POLICY_MAP = re.compile(r"^policy-map\s+(\S+)$", re.IGNORECASE)
 _SERVICE_POLICY = re.compile(r"^service-policy\s+(?:input|output)\s+(\S+)$", re.IGNORECASE)
 
 
+# Policy-map body commands an AI answer may write without indentation (they stay in the policy-map).
+_POLICY_BODY = re.compile(
+    r"^(?:class|exit|police|set|bandwidth|priority|shape|drop|description|queue-limit|random-detect|"
+    r"fair-queue|service-policy|conform-action|exceed-action|violate-action)\b",
+    re.IGNORECASE,
+)
+
+
+def _policy_map_has_class(lines: list[RenderedLine], start: int) -> bool:
+    """True when a `class <name>` line belongs to the `policy-map` opened at `start`. Scans every
+    following line (indented or not), skipping comments, blank lines, `!` text and `exit` lines; the
+    block ends at the first column-0 command that is not a policy-map body command."""
+    for line in lines[start + 1:]:
+        text = line.text.strip()
+        if line.is_comment or not text or text.startswith(C.comment_marker):
+            continue
+        if re.match(r"^class\s+\S", text, re.IGNORECASE):
+            return True
+        if line.text[:1].isspace() or _POLICY_BODY.match(text):
+            continue
+        return False
+    return False
+
+
 def guard_empty_policy_map(lines: list[RenderedLine]) -> list[RenderedLine]:
     """An applied (`service-policy input|output <name>`) `policy-map <name>` without any `class` line
     does nothing on Cisco: typically the Huawei `traffic behavior` actions landed in a separate
@@ -773,14 +862,76 @@ def guard_empty_policy_map(lines: list[RenderedLine]) -> list[RenderedLine]:
     if not applied:
         return lines
     flagged: set[int] = set()
-    for start, end in _top_level_blocks(lines):
-        m = _POLICY_MAP.match(lines[start].text.strip())
-        if not m or m[1].lower() not in applied:
+    for start, line in enumerate(lines):
+        if line.is_comment or line.text[:1].isspace():
             continue
-        has_class = any(not l.is_comment and l.text.strip().lower().startswith("class ") for l in lines[start + 1:end])
-        if not has_class:
+        m = _POLICY_MAP.match(line.text.strip())
+        if m and m[1].lower() in applied and not _policy_map_has_class(lines, start):
             flagged.add(start)
     if not flagged:
         return lines
     return [l.model_copy(update={"warning": WARN_CISCO_EMPTY_POLICY_MAP}) if i in flagged else l
             for i, l in enumerate(lines)]
+
+
+# Top-level commands that open a Cisco configuration sub-mode (a following column-0 `exit` closes it).
+_SUBMODE_OPENER = re.compile(
+    r"^(?:interface|line|vlan\s+\d+|router|policy-map|class-map|ip\s+access-list|mac\s+access-list|"
+    r"spanning-tree\s+mst\s+configuration|track\s+\d+|ip\s+dhcp\s+pool|aaa\s+group\s+server|key\s+chain|"
+    r"control-plane|ip\s+sla\s+\d+|vrf\s+definition|ip\s+vrf|route-map|crypto\s+(?:map|isakmp|ipsec|pki)|"
+    r"archive|redundancy|object-group|parameter-map|zone|radius\s+server|tacacs\s+server|controller)\b",
+    re.IGNORECASE,
+)
+# Nested sub-modes one level below their parent block (`policy-map` > `class`, `router bgp` > `address-family`).
+_NESTED_OPENER = re.compile(r"^(?:class|address-family)\s", re.IGNORECASE)
+_NESTED_EXIT = re.compile(r"^(?:exit|exit-address-family)$", re.IGNORECASE)
+# Global-only commands: after one of them the device is back in `(config)#`.
+_GLOBAL_ONLY = re.compile(
+    r"^(?:hostname|configure\s+terminal|ip\s+route|ip\s+domain|ip\s+name-server|ntp|logging|snmp-server|"
+    r"service|clock|ip\s+dhcp\s+snooping|ip\s+arp\s+inspection\s+vlan|ip\s+ssh|ip\s+routing|no\s+ip\s+domain|"
+    r"aaa\s+new-model|aaa\s+authentication|spanning-tree\s+(?:mode|vlan|extend|portfast\s+(?:default|bpduguard))|"
+    r"access-list|vtp|cdp\s+run|lldp\s+run|errdisable|end)\b",
+    re.IGNORECASE,
+)
+_CISCO_BANNER_START = re.compile(r"^banner\s+\S+\s+(\S)", re.IGNORECASE)
+
+
+def strip_stray_global_exit(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """A column-0 `exit` at global configuration level (no open `interface`, `line`, `vlan`, `router`,
+    `policy-map`, `class-map`, `ip access-list`, `spanning-tree mst configuration`, `track`, ... sub-mode)
+    drops `(config)#` to `#`, so the next command or `end` fails with `% Invalid input detected`. Such a
+    stray navigation line (no configuration meaning) is removed; every `exit` that closes a sub-mode stays.
+    Banner bodies are skipped."""
+    out: list[RenderedLine] = []
+    depth = 0  # 0 = global config, 1 = sub-mode, 2 = nested sub-mode
+    delimiter: Optional[str] = None
+    for line in lines:
+        text = line.text.strip()
+        if delimiter is not None:  # inside a multi-line banner body
+            if delimiter in text:
+                delimiter = None
+            out.append(line)
+            continue
+        if line.is_comment or not text or text.startswith(C.comment_marker):
+            out.append(line)
+            continue
+        if m := _CISCO_BANNER_START.match(text):
+            if text.count(m[1]) < 2:
+                delimiter = m[1]
+            depth = 0
+            out.append(line)
+            continue
+        indented = line.text[:1].isspace()
+        if depth and _NESTED_OPENER.match(text):
+            depth = 2
+        elif _NESTED_EXIT.match(text):
+            if depth == 0 and not indented and text.lower() == "exit":
+                continue  # stray `exit` in global configuration mode
+            depth = max(depth - 1, 0)
+        elif not indented:
+            if _SUBMODE_OPENER.match(text):
+                depth = 1
+            elif _GLOBAL_ONLY.match(text):
+                depth = 0
+        out.append(line)
+    return out

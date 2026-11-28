@@ -32,8 +32,10 @@ from app.core.renderers.cisco_iosxe import (
     guard_empty_policy_map,
     guard_orphan_login_authentication,
     guard_vlan_ip_verify_source,
+    hoist_nested_track,
     order_global_stp,
     propagate_port_channel_l2,
+    strip_stray_global_exit,
 )
 from app.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
@@ -595,8 +597,8 @@ def _finalize(result: ConversionResult) -> ConversionResult:
             result.warnings.append(WARN_SNMP_ACL_MISSING)
     elif result.target_vendor is Vendor.CISCO_IOS_XE:
         lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(normalize_huawei_leaks(result.lines)))
-        lines = propagate_port_channel_l2(lines)
-        lines = order_global_stp(guard_vlan_ip_verify_source(lines))
+        lines = propagate_port_channel_l2(hoist_nested_track(lines))
+        lines = strip_stray_global_exit(order_global_stp(guard_vlan_ip_verify_source(lines)))
         lines = advise_snmpv3_users(guard_empty_policy_map(lines), Vendor.CISCO_IOS_XE)
         result.lines = lines
         for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2,
