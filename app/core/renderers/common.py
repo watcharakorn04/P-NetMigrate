@@ -230,6 +230,30 @@ WARN_TWO_TUPLE_PORTS = (
     "รุ่นที่ใช้พอร์ต 3 หลัก (เช่น S5700, S6700, AR) กรุณาปรับเป็นรูปแบบ 0/0/1 ก่อนนำไปใช้งาน"
 )
 
+# Huawei -> Cisco IOS/IOS-XE final-assembly checks (`cisco_iosxe.guard_*` / `advise_cisco_deploy`).
+WARN_CISCO_NO_SSH_SERVER_ENABLE = (
+    "ตัดออก: Cisco IOS/IOS-XE ไม่มีคำสั่ง ip ssh server enable — SSH เปิดใช้งานเองเมื่อมี ip domain name "
+    "และ RSA key (crypto key generate rsa) แล้ว (เพิ่ม ip ssh version 2 ได้ตามต้องการ) กรุณาตั้งค่าเองบนอุปกรณ์ปลายทาง"
+)
+WARN_CISCO_AAA_LIST_MISSING = (
+    "ตัดออก: login authentication อ้างถึง AAA method list ที่ไม่มีในไฟล์ที่แปลงแล้ว (ต้องมี aaa new-model และ "
+    "aaa authentication login <list> ...) — Cisco จะแจ้ง % AAA: Warning: authentication list is not defined "
+    "และอาจล็อกผู้ดูแลออกจากอุปกรณ์ ใช้ login local (เมื่อมีบัญชีผู้ใช้ภายในเครื่อง) หรือตรวจสอบการตั้งค่า AAA เอง"
+)
+WARN_CISCO_TRUNK_ENCAP = (
+    "Cisco: สวิตช์ Catalyst Layer 3 รุ่นเก่า (ที่รองรับ ISL) ต้องสั่ง switchport trunk encapsulation dot1q "
+    "ก่อน switchport mode trunk ส่วน Catalyst 9000 (IOS-XE) รองรับเฉพาะ dot1q และจะปฏิเสธคำสั่งนั้น "
+    "— ระบบไม่เติมคำสั่งให้ กรุณาตรวจสอบตามรุ่นอุปกรณ์ปลายทาง"
+)
+WARN_CISCO_DTP_DEFAULT = (
+    "Cisco: พอร์ตที่ shutdown ไว้โดยไม่ระบุ switchport mode จะใช้ค่าเริ่มต้น dynamic auto (DTP) "
+    "— หากต้องการให้ปลอดภัย แนะนำให้ตั้ง switchport mode access และ switchport nonegotiate เอง (ระบบไม่เติมคำสั่งให้)"
+)
+WARN_CISCO_PORT_NUMBERING = (
+    "ระบบคงหมายเลขพอร์ตแบบ 3 หลักตามต้นฉบับ (เช่น 0/0/1) — กรุณาตรวจสอบรูปแบบ slot/subslot/port "
+    "ให้ตรงกับรุ่นอุปกรณ์ Cisco ปลายทาง (เช่น 0/1, 1/0/1 หรือ 0/0/1) ก่อนนำไปใช้งาน"
+)
+
 
 WARN_BANNER_MOTD_SHELL = (
     "Cisco banner motd แสดงก่อนการ Login ส่วน Huawei header shell information แสดงหลัง Login สำเร็จ "

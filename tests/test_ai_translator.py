@@ -172,7 +172,8 @@ class TestSystemPromptConstraints:
         assert "idle-timeout" not in prompt
         assert "protect-action" not in prompt
         assert "dns domain" not in prompt
-        assert "stelnet server enable" not in prompt
+        # The Cisco prompt names Huawei 'stelnet server enable' only as a source command to drop.
+        assert "auto-add 'stelnet server enable'" not in prompt
         assert "authentication-mode password" not in prompt
         assert "undo ip domain lookup" not in prompt
         assert "very first output line" not in prompt

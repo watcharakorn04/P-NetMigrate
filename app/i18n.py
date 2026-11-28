@@ -195,8 +195,9 @@ _EXACT: dict[str, str] = {
     T1V.REASON_BAD_VLAN: "Invalid VLAN ID (must be 1–4094)",
     T1V.REASON_DOT1Q: "Huawei supports 802.1Q only, so no encapsulation command is needed",
     T2.REASON_SERVER_NOT_IPV4: "Only servers given as an IPv4 address are supported",
-    T2.REASON_STELNET: "Cisco has no separate SSH service switch — SSH runs once an RSA key exists "
-                       "(crypto key generate rsa), which must be created on the target device",
+    T2.REASON_STELNET: "Cisco IOS has no SSH service switch (never ip ssh server enable) — SSH starts by itself "
+                       "once ip domain name and an RSA key (crypto key generate rsa) are configured "
+                       "(optionally ip ssh version 2), which must be done on the target device",
     T2.REASON_TELNET_SERVER: "Cisco already serves Telnet on VTY lines; it is controlled by transport input",
     T2.REASON_DHCP_SERVICE: "Cisco runs the DHCP service (service dhcp) by default",
     T2.REASON_DHCP_SELECT_RELAY: "Cisco enables DHCP relay on the port by itself when ip helper-address is set",
@@ -272,6 +273,24 @@ _EXACT: dict[str, str] = {
     R.WARN_TWO_TUPLE_PORTS: "2-tuple interface numbering (e.g., 0/1) was preserved from the source — if the target "
                             "Huawei device uses 3-tuple port numbering (e.g., S5700, S6700, AR series), adjust to "
                             "0/0/1 before applying.",
+    R.WARN_CISCO_NO_SSH_SERVER_ENABLE: "Removed: Cisco IOS/IOS-XE has no ip ssh server enable command — SSH starts "
+                                       "by itself once ip domain name and an RSA key (crypto key generate rsa) "
+                                       "exist (optionally ip ssh version 2); configure it on the target device",
+    R.WARN_CISCO_AAA_LIST_MISSING: "Removed: login authentication refers to an AAA method list that is not in the "
+                                   "converted file (aaa new-model and aaa authentication login <list> ... are "
+                                   "required) — Cisco reports % AAA: Warning: authentication list is not defined "
+                                   "and admins may be locked out; use login local (when local users exist) or "
+                                   "review the AAA configuration manually",
+    R.WARN_CISCO_TRUNK_ENCAP: "Cisco: older Layer 3 Catalyst switches (with ISL support) need switchport trunk "
+                              "encapsulation dot1q before switchport mode trunk, while Catalyst 9000 (IOS-XE) "
+                              "supports dot1q only and rejects that command — the system does not add it; check "
+                              "the target model",
+    R.WARN_CISCO_DTP_DEFAULT: "Cisco: a shutdown port without an explicit switchport mode defaults to dynamic auto "
+                              "(DTP) — for safety, consider setting switchport mode access and switchport "
+                              "nonegotiate yourself (the system does not add them)",
+    R.WARN_CISCO_PORT_NUMBERING: "3-tuple interface numbering (e.g., 0/0/1) was preserved from the source — verify "
+                                 "the slot/subslot/port format against the target Cisco hardware model (e.g., 0/1, "
+                                 "1/0/1 or 0/0/1) before applying.",
     # enterprise switching / FHRP (EtherChannel, STP root, storm-control, voice VLAN, HSRP->VRRP)
     T1I.REASON_CHANNEL_PROTOCOL: "Huawei mode lacp-static in interface Eth-Trunk already selects LACP",
     T1I.REASON_CHANNEL_MODE_CONFLICT: "Members of the same Port-channel use different modes (active and on) — a "

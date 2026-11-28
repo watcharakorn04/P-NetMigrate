@@ -321,7 +321,23 @@ _TARGET_EXTRA_RULES = {
         "- IPv4 addresses and masks: every octet MUST be 0-255 (e.g. '255.255.255.252', NEVER a typo such as "
         "'255.255.255.3255'); copy addresses from the source exactly.\n"
     ),
-    Vendor.CISCO_IOS_XE: "",
+    Vendor.CISCO_IOS_XE: (
+        "- SSH service: Cisco IOS/IOS-XE has NO 'ip ssh server enable' command; NEVER output it. Huawei "
+        "'stelnet server enable' returns no command (at most a '!' comment): Cisco enables SSH automatically "
+        "once 'ip domain-name' and 'crypto key generate rsa' are configured (optionally 'ip ssh version 2'). "
+        "NEVER output 'crypto key generate rsa' itself (it is interactive; the administrator runs it).\n"
+        "- Line authentication: NEVER emit 'login authentication aaa' (or 'login authentication <any named "
+        "AAA method list>') inside 'line con 0' or 'line vty ...' unless the translated configuration ALSO "
+        "contains 'aaa new-model' AND 'aaa authentication login <that list> ...'. Otherwise use 'login local' "
+        "(Huawei 'authentication-mode aaa' with local users) or return a '!' comment asking for manual AAA "
+        "review; an undefined list causes '% AAA: Warning: authentication list \"aaa\" is not defined' and can "
+        "lock administrators out.\n"
+        "- Trunks: Huawei 'port link-type trunk' -> 'switchport mode trunk'. Do NOT add "
+        "'switchport trunk encapsulation dot1q' unless the source expresses it (Catalyst 9000 rejects it); "
+        "the system writes a model-dependent warning.\n"
+        "- Keep interface numbers exactly as in the source (e.g. 'GigabitEthernet0/0/1' stays '0/0/1'); "
+        "never renumber to '1/0/1' or '0/1'.\n"
+    ),
 }
 
 

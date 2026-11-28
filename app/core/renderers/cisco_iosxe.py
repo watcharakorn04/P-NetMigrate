@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+import re
+
+from typing import Optional
+
 from app.core.ir import AclRefIR, DeviceConfigIR, InterfaceIR, InterfaceRef, Provenance, RenderedLine, SyntaxCategory, Vendor
 from app.core.renderers.common import (
+    WARN_CISCO_AAA_LIST_MISSING,
+    WARN_CISCO_DTP_DEFAULT,
+    WARN_CISCO_NO_SSH_SERVER_ENABLE,
+    WARN_CISCO_PORT_NUMBERING,
+    WARN_CISCO_TRUNK_ENCAP,
     WARN_WRITE_MEMORY,
     WARN_STP_EDGE_DEFAULT,
     WARN_STP_RSTP,
@@ -400,3 +409,111 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
     if "save" in ir.field_lines:  # after end: write memory is a privileged EXEC command
         w.cmd("write memory", T, ir.field_lines["save"], WARN_WRITE_MEMORY)
     return w.lines
+
+
+# ----------------------------------------------------------------------------- final assembly checks
+# Run on the assembled Cisco output in every mode (rule, hybrid, ai_only, user-selected), so they
+# also catch AI answers. They never add commands (no auto-fill): they comment out or warn.
+
+_IP_SSH_SERVER_ENABLE = re.compile(r"^ip\s+ssh\s+server\s+enable\b", re.IGNORECASE)
+_AAA_NEW_MODEL = re.compile(r"^aaa\s+new-model$", re.IGNORECASE)
+_AAA_LOGIN_LIST = re.compile(r"^aaa\s+authentication\s+login\s+(\S+)", re.IGNORECASE)
+_LINE_HEADER = re.compile(r"^line\s+(?:con|console|vty)\b", re.IGNORECASE)
+_LOGIN_AUTH = re.compile(r"^login\s+authentication\s+(\S+)$", re.IGNORECASE)
+_TRUNK_MODE = re.compile(r"^switchport\s+mode\s+trunk$", re.IGNORECASE)
+_IF_HEADER = re.compile(r"^interface\s+(?:range\s+)?([A-Za-z-]+)\s*(\d+(?:/\d+)*)", re.IGNORECASE)
+_VIRTUAL_IF = re.compile(r"^(?:vlan|loopback|port-channel|tunnel|null|bdi|nve)$", re.IGNORECASE)
+
+
+def _commented(line: RenderedLine, why: str) -> RenderedLine:
+    """Turn a command into a review comment (never deployed), keeping its provenance."""
+    flagged = RenderedLine(
+        text=f"{C.comment_marker} [{line.provenance.value}] {line.text.strip()} -- {why}",
+        provenance=line.provenance,
+        source_line=line.source_line,
+        is_comment=True,
+    )
+    flagged.warning = why
+    return flagged
+
+
+def guard_ip_ssh_server_enable(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`ip ssh server enable` does not exist on Cisco IOS/IOS-XE (SSH starts once a domain name and
+    an RSA key exist): any such command becomes a review comment with `WARN_CISCO_NO_SSH_SERVER_ENABLE`."""
+    return [
+        _commented(l, WARN_CISCO_NO_SSH_SERVER_ENABLE)
+        if not l.is_comment and _IP_SSH_SERVER_ENABLE.match(l.text.strip()) else l
+        for l in lines
+    ]
+
+
+def guard_orphan_login_authentication(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """`login authentication <list>` inside `line con` / `line vty` is kept only when the output also
+    has `aaa new-model` and `aaa authentication login <list> ...`; otherwise it is a review comment
+    with `WARN_CISCO_AAA_LIST_MISSING` (an undefined list locks admins out)."""
+    commands = [l.text.strip() for l in lines if not l.is_comment]
+    new_model = any(_AAA_NEW_MODEL.match(t) for t in commands)
+    lists = {m[1].lower() for t in commands if (m := _AAA_LOGIN_LIST.match(t))}
+    out: list[RenderedLine] = []
+    in_line = False
+    for line in lines:
+        text = line.text.strip()
+        if not line.is_comment and text and not line.text[:1].isspace():
+            in_line = bool(_LINE_HEADER.match(text))
+        m = _LOGIN_AUTH.match(text) if not line.is_comment else None
+        if in_line and m and not (new_model and m[1].lower() in lists):
+            out.append(_commented(line, WARN_CISCO_AAA_LIST_MISSING))
+            continue
+        out.append(line)
+    return out
+
+
+def _physical_interface(text: str) -> Optional[str]:
+    """Interface number of a physical-port `interface` header, else None."""
+    m = _IF_HEADER.match(text)
+    if not m or _VIRTUAL_IF.match(m[1]):
+        return None
+    return m[2]
+
+
+def advise_cisco_deploy(lines: list[RenderedLine]) -> list[str]:
+    """Deployment warnings for Huawei -> Cisco output (never adds commands):
+    trunk encapsulation on older Catalyst models, DTP `dynamic auto` on shutdown ports without a
+    `switchport mode`, and 3-tuple (`0/0/x`) interface numbering to verify against the target model."""
+    warnings: list[str] = []
+
+    def add(w: str) -> None:
+        if w not in warnings:
+            warnings.append(w)
+
+    number: Optional[str] = None  # physical interface currently open
+    shut = mode = routed = False
+
+    def close() -> None:
+        if number is not None and shut and not mode and not routed:
+            add(WARN_CISCO_DTP_DEFAULT)
+
+    for line in lines:
+        if line.is_comment:
+            continue
+        text = line.text.strip()
+        if not line.text[:1].isspace():
+            close()
+            number = _physical_interface(text)
+            shut = mode = routed = False
+            if number is not None and len(number.split("/")) >= 3:
+                add(WARN_CISCO_PORT_NUMBERING)
+            continue
+        low = text.lower()
+        if _TRUNK_MODE.match(text):
+            add(WARN_CISCO_TRUNK_ENCAP)
+        if number is None:
+            continue
+        if low == "shutdown":
+            shut = True
+        elif low.startswith("switchport mode"):
+            mode = True
+        elif low == "no switchport" or low.startswith("ip address") or low.startswith("channel-group"):
+            routed = True
+    close()
+    return warnings

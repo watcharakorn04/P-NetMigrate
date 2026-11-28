@@ -131,8 +131,9 @@ REASON_PASSWORD_LOGIN = reason_intentional(
 )
 REASON_NO_LOGIN = reason_intentional("VTY ที่ไม่มีการยืนยันตัวตนไม่ปลอดภัย กรุณาตั้งค่าเองบนอุปกรณ์ปลายทาง")
 REASON_STELNET = (
-    "Cisco ไม่มีคำสั่งเปิดบริการ SSH แยก — SSH จะทำงานเมื่อมี RSA key (crypto key generate rsa) "
-    "ซึ่งต้องสร้างเองบนอุปกรณ์ปลายทาง"
+    "Cisco IOS ไม่มีคำสั่งเปิดบริการ SSH แยก (ไม่มี ip ssh server enable) — SSH จะทำงานเองเมื่อตั้ง ip domain name "
+    "และสร้าง RSA key (crypto key generate rsa) แล้ว (เพิ่ม ip ssh version 2 ได้ตามต้องการ) "
+    "ซึ่งต้องตั้งค่าเองบนอุปกรณ์ปลายทาง"
 )
 REASON_TELNET_SERVER = "Cisco เปิดบริการ Telnet บน VTY อยู่แล้ว ควบคุมด้วย transport input"
 REASON_DHCP_SERVICE = "Cisco เปิดบริการ DHCP (service dhcp) เป็นค่าเริ่มต้นอยู่แล้ว"

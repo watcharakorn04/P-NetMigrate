@@ -24,7 +24,18 @@ from pydantic import BaseModel
 from app.core.ir import ConversionMode, DeviceConfigIR, Provenance, RenderedLine, Vendor
 from app.core.parsers import ParseResult, parse_config
 from app.core.renderers import render_config
-from app.core.renderers.common import WARN_INVALID_IPV4, WARN_SNMP_ACL_MISSING, WARN_TWO_TUPLE_PORTS
+from app.core.renderers.cisco_iosxe import (
+    advise_cisco_deploy,
+    guard_ip_ssh_server_enable,
+    guard_orphan_login_authentication,
+)
+from app.core.renderers.common import (
+    WARN_CISCO_AAA_LIST_MISSING,
+    WARN_CISCO_NO_SSH_SERVER_ENABLE,
+    WARN_INVALID_IPV4,
+    WARN_SNMP_ACL_MISSING,
+    WARN_TWO_TUPLE_PORTS,
+)
 from app.core.renderers.huawei_vrp import (
     advise_snmp_agent,
     close_views,
@@ -554,6 +565,16 @@ def _finalize(result: ConversionResult) -> ConversionResult:
         if (any(WARN_SNMP_ACL_MISSING in (l.warning or "") for l in lines)
                 and WARN_SNMP_ACL_MISSING not in result.warnings):
             result.warnings.append(WARN_SNMP_ACL_MISSING)
+    elif result.target_vendor is Vendor.CISCO_IOS_XE:
+        lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(result.lines))
+        result.lines = lines
+        for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING):
+            if any(l.warning == warn for l in lines) and warn not in result.warnings:
+                result.warnings.append(warn)
+        if result.source_vendor is Vendor.HUAWEI_VRP:
+            for warn in advise_cisco_deploy(lines):
+                if warn not in result.warnings:
+                    result.warnings.append(warn)
     return result
 
 
