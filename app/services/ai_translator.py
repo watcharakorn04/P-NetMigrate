@@ -119,6 +119,12 @@ _NAVIGATION_RULES = {
         "- Mode navigation: 'system-view' becomes 'configure terminal' and must come before every other "
         "command; 'quit' becomes 'exit' (it steps back ONE level, so never translate 'quit' as 'end'); "
         "'return' becomes 'end'.\n"
+        "- Only when translating a complete configuration file (AI-only mode) may the answer start with "
+        "'configure terminal' and finish with 'end'. When translating partial or selected snippets (hybrid "
+        "mode or user-selected lines, inside global config, 'interface' or 'line' views), the result is merged "
+        "into a file that already starts with 'configure terminal' and ends with 'end', so you MUST NEVER emit "
+        "'configure terminal', 'conf t' or 'end' in those answers ('configure terminal' inside an interface "
+        "or line view causes '% Invalid input detected').\n"
     ),
 }
 
@@ -368,6 +374,15 @@ _TARGET_EXTRA_RULES = {
         "vlan ...'), copy those exact switchport trunk lines into EVERY member interface (or 'interface range') "
         "with 'channel-group <id> mode ...' (Huawei 'eth-trunk <id>'), before the 'channel-group' line; "
         "otherwise Cisco suspends the LACP members.\n"
+        "- Hostname: Huawei 'sysname <name>' -> 'hostname <name>'; NEVER emit 'sysname' on Cisco.\n"
+        "- Interface ranges: Cisco 'interface range' uses a dash, e.g. a Huawei port-group of members "
+        "'GigabitEthernet0/0/1 to GigabitEthernet0/0/2' ->'interface range GigabitEthernet0/0/1 - 2'; NEVER use "
+        "Huawei's 'to' keyword in a Cisco 'interface range'.\n"
+        "- Syslog severity: Huawei 'info-center source default channel 2 log level <level>' -> "
+        "'logging trap <level>' with the Cisco level name (e.g. 'informational' -> 'logging trap informational', "
+        "'warning' -> 'logging trap warnings'); NEVER 'logging message-counter ...'.\n"
+        "- Eth-Trunk descriptions: keep every ' description <text>' line of 'interface Eth-Trunk<id>' in "
+        "'interface Port-channel<id>' (never drop it).\n"
     ),
 }
 

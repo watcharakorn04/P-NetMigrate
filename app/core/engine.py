@@ -16,6 +16,7 @@ result is exactly the rule_only result plus a notice (§2.3.2 item 11: never sto
 from __future__ import annotations
 
 import bisect
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional, Sequence
 
@@ -25,6 +26,7 @@ from app.core.ir import ConversionMode, DeviceConfigIR, Provenance, RenderedLine
 from app.core.parsers import ParseResult, parse_config
 from app.core.renderers import render_config
 from app.core.renderers.cisco_iosxe import (
+    normalize_huawei_leaks,
     advise_cisco_deploy,
     guard_ip_ssh_server_enable,
     guard_orphan_login_authentication,
@@ -327,10 +329,24 @@ def _hybrid_pick(block: BlockResult, no: int, status: LineStatus) -> bool:
     return (block.rule is None or not block.complete) and auto_ai_eligible(status.reason)
 
 
+# Cisco mode entry/exit an AI may wrap a snippet in. A snippet is merged into a file that already
+# starts with `configure terminal` and ends with `end`; inside an `interface` / `line` view either
+# command fails (`% Invalid input detected`) or leaves config mode, so they are dropped.
+_CISCO_SNIPPET_MODE_LINE = re.compile(r"^(?:conf(?:ig(?:ure)?)?(?:\s+t(?:erminal)?)?|end)$", re.IGNORECASE)
+
+
+def _strip_snippet_mode_lines(answer: list[str], target: Vendor) -> list[str]:
+    if target is not Vendor.CISCO_IOS_XE:
+        return answer
+    return [t for t in answer if not _CISCO_SNIPPET_MODE_LINE.match(t.strip())]
+
+
 def _ai_lines(answer: list[str], job: _Job, target: Vendor, header: Optional[str] = None) -> list[RenderedLine]:
     marker = target.comment_marker
     first = job.line_numbers[0]
     if header is None:
+        # Hybrid / user-selected snippet (ai_only passes its own header and keeps the whole file).
+        answer = _strip_snippet_mode_lines(answer, target)
         numbers = ", ".join(str(n) for n in job.line_numbers)
         header = f"แปลโดย AI จากบรรทัดต้นทาง {numbers}"
     out = [
@@ -568,7 +584,7 @@ def _finalize(result: ConversionResult) -> ConversionResult:
                 and WARN_SNMP_ACL_MISSING not in result.warnings):
             result.warnings.append(WARN_SNMP_ACL_MISSING)
     elif result.target_vendor is Vendor.CISCO_IOS_XE:
-        lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(result.lines))
+        lines = guard_orphan_login_authentication(guard_ip_ssh_server_enable(normalize_huawei_leaks(result.lines)))
         lines = propagate_port_channel_l2(lines)
         result.lines = lines
         for warn in (WARN_CISCO_NO_SSH_SERVER_ENABLE, WARN_CISCO_AAA_LIST_MISSING, WARN_PORT_CHANNEL_MEMBER_L2):

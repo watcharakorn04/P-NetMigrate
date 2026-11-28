@@ -618,3 +618,35 @@ def propagate_port_channel_l2(lines: list[RenderedLine]) -> list[RenderedLine]:
         out.extend(inserts.get(i, ()))
         out.append(line)
     return out
+
+
+# Huawei syntax that leaks into Cisco output (mostly AI answers): rewritten to the Cisco form, keeping
+# the line's provenance (an AI line stays "มาจาก AI ต้องตรวจสอบก่อนใช้").
+_SYSNAME = re.compile(r"^sysname\s+(\S+)$", re.IGNORECASE)
+_RANGE_TO = re.compile(
+    r"^interface\s+range\s+([A-Za-z][A-Za-z-]*)\s*((?:\d+/)+)(\d+)\s+to\s+"
+    r"(?:([A-Za-z][A-Za-z-]*)\s*)?((?:\d+/)+)(\d+)$",
+    re.IGNORECASE,
+)
+
+
+def _normalized_leak(text: str) -> Optional[str]:
+    if m := _SYSNAME.match(text):
+        return f"hostname {m[1]}"
+    m = _RANGE_TO.match(text)
+    if m and m[2] == m[5] and (m[4] is None or m[4].lower() == m[1].lower()):
+        return f"interface range {m[1]}{m[2]}{m[3]} - {m[6]}"
+    return None
+
+
+def normalize_huawei_leaks(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Top-level `sysname <name>` -> `hostname <name>`, and `interface range <type><prefix><a> to
+    [<type>]<prefix><b>` -> `interface range <type><prefix><a> - <b>` (Cisco rejects Huawei's `to`).
+    Port numbers are kept verbatim; a range across different prefixes or types is left alone."""
+    out: list[RenderedLine] = []
+    for line in lines:
+        fixed = None
+        if not line.is_comment and line.text.strip() and not line.text[:1].isspace():
+            fixed = _normalized_leak(line.text.strip())
+        out.append(line.model_copy(update={"text": fixed}) if fixed else line)
+    return out

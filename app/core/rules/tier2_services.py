@@ -824,7 +824,7 @@ cisco_logging_trap = _single_line_handler(
 )
 huawei_logging_trap = _single_line_handler(
     "huawei_logging_trap",
-    r"^info-center\s+source\s+default\s+channel\s+(?:2|loghost)\s+log\s+level\s+(\S+)$",
+    r"^info-center\s+source\s+default\s+channel\s+(?:2|loghost)\s+log\s+level\s+(\S+)(?:\s+state\s+on)?$",
     _logging_trap(HUAWEI_LOG_LEVELS, False),
 )
 
