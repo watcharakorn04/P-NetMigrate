@@ -397,6 +397,16 @@ class VtyIR(BaseModel):
     notes: list[NoteIR] = Field(default_factory=list)
 
 
+class SnmpViewIR(BaseModel):
+    """SNMP MIB view: Cisco `snmp-server view <name> <oid> included|excluded` <->
+    Huawei `snmp-agent mib-view included|excluded <name> <oid>`. Never credential-bearing."""
+
+    name: str
+    oid: str  # numeric OID or MIB object name, kept verbatim
+    included: bool = True
+    source_line: Optional[int] = None
+
+
 class ClockTimezoneIR(BaseModel):
     """`clock timezone ICT 7 0` <-> `clock timezone ICT add 07:00:00` (offset east of UTC)."""
 
@@ -468,6 +478,7 @@ class DeviceConfigIR(BaseModel):
     # SNMP system location (free text): Cisco `snmp-server location <text>` <->
     # Huawei `snmp-agent sys-info location <text>`. Never credential-bearing.
     snmp_location: Optional[str] = None
+    snmp_views: list[SnmpViewIR] = Field(default_factory=list)  # in source order
     vlans: list[VlanIR] = Field(default_factory=list)  # kept sorted by vlan_id
     interfaces: list[InterfaceIR] = Field(default_factory=list)
     ospf: Optional[OspfIR] = None

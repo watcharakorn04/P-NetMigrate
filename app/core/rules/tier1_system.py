@@ -10,6 +10,9 @@
   write [memory] / copy run start         <-> save force / save       (T, rendered after
                                               end/return, with a warning)
   snmp-server location <text>             <-> snmp-agent sys-info location <text>   (D)
+  snmp-server view <name> <oid> included|excluded
+                                          <-> snmp-agent mib-view included|excluded <name> <oid> (T;
+                                              never without `mib-view`; wildcard OIDs not converted)
   no ip domain-lookup                      -> "ไม่ต้องใช้คำสั่งนี้" (Huawei default)
   ip routing                               -> "ไม่ต้องใช้คำสั่งนี้" (VRP L3 switches route
                                               IPv4 by default; there is no `ip routing`)
@@ -39,7 +42,7 @@ from __future__ import annotations
 import re
 from typing import Callable, Optional
 
-from app.core.ir import BannerIR, SyntaxCategory, Vendor
+from app.core.ir import BannerIR, SnmpViewIR, SyntaxCategory, Vendor
 from app.core.rules.base import (
     REASON_BAD_VALUE,
     REASON_NO_RULE,
@@ -141,6 +144,26 @@ def _capture(pattern: str, field: str) -> _LineRule:
     return (lambda body: compiled.match(body) is not None), action
 
 
+# SNMP MIB view. The OID is a numeric OID or a MIB object name; Cisco wildcard OIDs (`*`)
+# have no Huawei equivalent without a mask, so they do not match and stay unconverted.
+_OID = r"([A-Za-z0-9][A-Za-z0-9.\-]*)"
+
+
+def _snmp_view(pattern: str, name_group: int, oid_group: int, kind_group: int) -> _LineRule:
+    """`snmp-server view <name> <oid> included|excluded` <-> `snmp-agent mib-view included|excluded <name> <oid>`."""
+    compiled = re.compile(pattern, re.IGNORECASE)
+
+    def action(ctx: ParseContext, line: Line) -> SyntaxCategory:
+        m = compiled.match(line.body)
+        ctx.ir.snmp_views.append(SnmpViewIR(
+            name=m[name_group], oid=m[oid_group], included=m[kind_group].lower() == "included",
+            source_line=line.no,
+        ))
+        return T
+
+    return (lambda body: compiled.match(body) is not None), action
+
+
 def _mark(field: str, category: SyntaxCategory) -> Callable[[ParseContext, Line], SyntaxCategory]:
     def action(ctx: ParseContext, line: Line) -> SyntaxCategory:
         ctx.ir.field_lines[field] = line.no
@@ -184,6 +207,7 @@ cisco_system = _system_handler(
         _capture(r"^hostname\s+(\S+)$", "hostname"),
         _capture(r"^ip\s+domain[-\s]name\s+(\S+)$", "domain_name"),
         _capture(r"^snmp-server\s+location\s+(\S.*)$", "snmp_location"),
+        _snmp_view(rf"^snmp-server\s+view\s+(\S+)\s+{_OID}\s+(included|excluded)$", 1, 2, 3),
         (_regex(r"^ip\s+routing$"), _not_needed(REASON_IP_ROUTING)),
         (is_cisco_configure_terminal, _mark("config_mode", D)),
         (_regex(r"^end$"), _plain(D)),
@@ -203,6 +227,7 @@ huawei_system = _system_handler(
         _capture(r"^sysname\s+(\S+)$", "hostname"),
         _capture(r"^dns\s+domain\s+(\S+)$", "domain_name"),
         _capture(r"^snmp-agent\s+sys-info\s+location\s+(\S.*)$", "snmp_location"),
+        _snmp_view(rf"^snmp-agent\s+mib-view\s+(included|excluded)\s+(\S+)\s+{_OID}$", 2, 3, 1),
         (is_huawei_system_view, _mark("config_mode", D)),
         (_regex(r"^return$"), _plain(D)),
         (_regex(r"^quit$"), _not_needed(REASON_TOP_LEVEL_EXIT)),

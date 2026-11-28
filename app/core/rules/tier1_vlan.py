@@ -16,6 +16,7 @@
                                           <-> port-security protect-action protect|restrict|error-down (T)
   switchport port-security mac-address sticky <-> port-security mac-address sticky (D)
   ip dhcp snooping trust                  <-> dhcp snooping trusted              (D)
+  no ip dhcp snooping trust               <-> undo dhcp snooping trusted         (D)
   spanning-tree bpduguard enable (interface / interface range)
                                            -> "ไม่ต้องใช้คำสั่งนี้": on Huawei S-series
                                               `stp bpdu-protection` is a system-view command that
@@ -299,9 +300,9 @@ def _not_needed_bpduguard(m, line, ctx, iface):
     ctx.not_needed(line, REASON_BPDUGUARD_INTERFACE, iface.notes)
 
 
-def _flag(attr: str):
+def _flag(attr: str, value: bool = True):
     def fn(m, line, ctx, iface):
-        _set(iface, attr, True, line)
+        _set(iface, attr, value, line)
         ctx.rule(line, D)
 
     return fn
@@ -394,6 +395,7 @@ CISCO_SWITCHPORT_RULES = compile_rules(
         (r"^switchport\s+port-security\s+violation\s+(protect|restrict|shutdown)$", _port_security_action),
         (r"^switchport\s+port-security\s+mac-address\s+sticky$", _flag("port_security_sticky")),
         (r"^ip\s+dhcp\s+snooping\s+trust$", _flag("dhcp_snooping_trusted")),
+        (r"^no\s+ip\s+dhcp\s+snooping\s+trust$", _flag("dhcp_snooping_trusted", False)),
         (r"^switchport\s+voice\s+vlan\s+(\d+)$", _voice_vlan),
         (r"^storm-control\s+(broadcast|multicast|unicast)\s+level\s+(\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?$",
          _cisco_storm),
@@ -413,6 +415,7 @@ HUAWEI_SWITCHPORT_RULES = compile_rules(
         (r"^port-security\s+protect-action\s+(protect|restrict|error-down)$", _port_security_action),
         (r"^port-security\s+mac-address\s+sticky$", _flag("port_security_sticky")),
         (r"^dhcp\s+snooping\s+trusted$", _flag("dhcp_snooping_trusted")),
+        (r"^undo\s+dhcp\s+snooping\s+trusted$", _flag("dhcp_snooping_trusted", False)),
         (r"^voice-vlan\s+(\d+)\s+enable$", _voice_vlan),
         (r"^storm-control\s+(broadcast|multicast|unicast)\s+min-rate\s+percent\s+(\d+)\s+max-rate\s+percent\s+(\d+)$",
          _huawei_storm),

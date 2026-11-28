@@ -54,7 +54,10 @@ Global STP (system view, with a semantics warning in the renderer):
   spanning-tree portfast default    <-> stp edged-port default   (D)
   spanning-tree vlan <list> root primary|secondary
                                      -> stp root primary|secondary (T; no VLAN parameter — single RSTP
-                                        instance, renderer warns; Huawei -> Cisco stays "แปลงไม่ได้"
+                                        instance, renderer warns; when both roles appear only
+                                        `stp root primary` is kept, every secondary line is
+                                        intentionally "แปลงไม่ได้" (MSTP needed for per-VLAN roots);
+                                        Huawei -> Cisco stays "แปลงไม่ได้"
                                         because Cisco needs a VLAN list the system will not guess)
 
 Syslog source (D): logging source-interface <if> <-> info-center loghost source <if>
@@ -578,7 +581,8 @@ def _stp_edge_default(m, block: Block, ctx: ParseContext) -> None:
 
 REASON_STP_ROOT_CONFLICT = reason_intentional(
     "Huawei stp mode rstp มี Spanning Tree เดียวสำหรับทุก VLAN จึงเป็นได้ทั้ง root primary และ secondary "
-    "พร้อมกันไม่ได้ — กรุณาเลือกบทบาทเดียว (หรือใช้ MSTP: stp instance <id> root primary) แล้วตั้งค่าเอง"
+    "พร้อมกันไม่ได้ (stp root secondary จะเขียนทับ primary) — ระบบคงไว้เฉพาะ stp root primary; "
+    "ถ้าต้องการแยก root ตาม VLAN ต้องใช้ stp mode mstp (stp instance <id> root primary|secondary) แล้วตั้งค่าเอง"
 )
 REASON_STP_ROOT_NO_VLANS = reason_intentional(
     "Cisco ต้องระบุรายการ VLAN ใน spanning-tree vlan <list> root แต่ stp root ของ Huawei ไม่มี VLAN — "
@@ -591,12 +595,22 @@ def _cisco_stp_root(m, block: Block, ctx: ParseContext) -> None:
     if ids is None:
         ctx.unconverted(block.header, REASON_BAD_VALUE, ctx.ir.notes)
         return
+    # Single RSTP instance: one role only, and primary always wins (a later `stp root secondary`
+    # would overwrite the primary role). Earlier secondary lines are demoted when primary appears.
+    role_lines: dict[str, list[int]] = ctx.data.setdefault("stp_root_lines", {"primary": [], "secondary": []})
     if ctx.ir.stp_root is not None and ctx.ir.stp_root != role:
-        ctx.unconverted(block.header, REASON_STP_ROOT_CONFLICT, ctx.ir.notes)
-        return
+        if role == "secondary":
+            ctx.unconverted(block.header, REASON_STP_ROOT_CONFLICT, ctx.ir.notes)
+            return
+        for line_no in role_lines["secondary"]:
+            ctx.demote(line_no, REASON_STP_ROOT_CONFLICT, ctx.ir.notes)
+        role_lines["secondary"] = []
+        ctx.ir.stp_root_vlans = []
+        ctx.ir.field_lines.pop("stp_root", None)
     ctx.ir.stp_root = role
     ctx.ir.stp_root_vlans = sorted({*ctx.ir.stp_root_vlans, *ids})
     ctx.ir.field_lines.setdefault("stp_root", block.header.no)
+    role_lines[role].append(block.header.no)
     ctx.rule(block.header, T)
 
 

@@ -135,6 +135,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
         w.cmd(" port-security mac-address sticky", D, fl.get("port_security_sticky"))
     if iface.dhcp_snooping_trusted:
         w.cmd(" dhcp snooping trusted", D, fl.get("dhcp_snooping_trusted"))
+    elif iface.dhcp_snooping_trusted is False:
+        w.cmd(" undo dhcp snooping trusted", D, fl.get("dhcp_snooping_trusted"))
     for storm in iface.storm_control:
         # Always `percent`: bare min-rate/max-rate numbers are packets per second on VRP.
         w.cmd(f" storm-control {storm.traffic} min-rate percent {storm.min_percent} "
@@ -358,6 +360,9 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
         w.cmd(f"dns domain {ir.domain_name}", D, ir.field_lines.get("domain_name"))
     if ir.snmp_location:
         w.cmd(f"snmp-agent sys-info location {ir.snmp_location}", D, ir.field_lines.get("snmp_location"))
+    for view in ir.snmp_views:  # always with `mib-view`
+        kind = "included" if view.included else "excluded"
+        w.cmd(f"snmp-agent mib-view {kind} {view.name} {view.oid}", T, view.source_line)
     if ir.clock_timezone:
         tz = ir.clock_timezone
         w.cmd(f"clock timezone {tz.name} {format_huawei_timezone(tz.offset_minutes)}", T, tz.source_line)

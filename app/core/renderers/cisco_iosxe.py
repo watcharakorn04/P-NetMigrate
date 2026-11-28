@@ -169,6 +169,8 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR, obj
         w.cmd(" switchport port-security mac-address sticky", D, fl.get("port_security_sticky"))
     if iface.dhcp_snooping_trusted:
         w.cmd(" ip dhcp snooping trust", D, fl.get("dhcp_snooping_trusted"))
+    elif iface.dhcp_snooping_trusted is False:
+        w.cmd(" no ip dhcp snooping trust", D, fl.get("dhcp_snooping_trusted"))
     for storm in iface.storm_control:
         level = f"{storm.max_percent}" if storm.min_percent == storm.max_percent else f"{storm.max_percent} {storm.min_percent}"
         w.cmd(f" storm-control {storm.traffic} level {level}", T, storm.source_line)
@@ -298,6 +300,9 @@ def render(ir: DeviceConfigIR) -> list[RenderedLine]:
         w.cmd(f"ip domain name {ir.domain_name}", D, ir.field_lines.get("domain_name"))
     if ir.snmp_location:
         w.cmd(f"snmp-server location {ir.snmp_location}", D, ir.field_lines.get("snmp_location"))
+    for view in ir.snmp_views:
+        kind = "included" if view.included else "excluded"
+        w.cmd(f"snmp-server view {view.name} {view.oid} {kind}", T, view.source_line)
     if ir.clock_timezone:
         tz = ir.clock_timezone
         w.cmd(f"clock timezone {tz.name} {format_cisco_timezone(tz.offset_minutes)}", T, tz.source_line)
