@@ -96,13 +96,27 @@ raw text ─► strip_secrets ─► Parser (แยกตามผู้ผล�
 
 | ฟังก์ชัน (`app/core/renderers/cisco_iosxe.py`) | สิ่งที่ทำ |
 |---|---|
-| `normalize_huawei_leaks` | `sysname` → `hostname`; `interface range ... to ...` → รูปแบบขีด `-`; `interface Vlanif<id>` → `interface Vlan<id>`; `class-map match-or <name>` → `class-map match-any <name>`; `ip snmp mib-view <args>` → `snmp-server view <args>`; `ospf network <type>` ภายใน interface → `ip ospf network <type>` (`p2p` → `point-to-point`); `spanning-tree portfast enable/disable` → `[no] spanning-tree portfast` |
+| `normalize_huawei_leaks` | `sysname` → `hostname`; `interface range ... to ...` → รูปแบบขีด `-`; `interface Vlanif<id>` → `interface Vlan<id>`; `class-map match-or <name>` → `class-map match-any <name>`; `ip snmp mib-view <args>` → `snmp-server view <args>`; `ospf network <type>` ภายใน interface → `ip ospf network <type>` (`p2p` → `point-to-point`); `spanning-tree portfast enable/disable` → `[no] spanning-tree portfast`; `snmp-server engineID local` ที่ไม่มี engine ID แบบ hex → คอมเมนต์ให้ตรวจสอบพร้อม `WARN_CISCO_SNMP_ENGINE_ID` (Cisco ตอบ `% Incomplete command`) |
 | `hoist_nested_track` | ย้าย `track <id> interface <if> line-protocol` ที่ซ้อนอยู่ในบล็อก `interface` ออกมาเป็นคำสั่ง global ก่อนบล็อก `interface` นั้น |
 | `order_global_stp` | ย้ายบล็อก `spanning-tree mode ...` / `spanning-tree mst configuration` ไปไว้ก่อน interface แรก โดยย้าย `exit` ที่ปิดบล็อก `spanning-tree mst configuration` ไปพร้อมกัน ไม่ทิ้งไว้ท้ายไฟล์ |
 | `strip_stray_global_exit` | ลบ `exit` ที่อยู่ในระดับ Global Config (ไม่ได้อยู่ใน sub-mode ใด) เพราะจะหลุดจาก `(config)#` ไปที่ `#` และทำให้คำสั่งถัดไปหรือ `end` ขึ้น `% Invalid input detected` |
 | `guard_empty_policy_map` | เตือน `WARN_CISCO_EMPTY_POLICY_MAP` เฉพาะ `policy-map` ที่ถูกใช้แต่ไม่มี `class` จริง ๆ (ตรวจทุกบรรทัดในบล็อก ไม่ว่าจะเยื้องหรือไม่ มีคอมเมนต์หรือ `exit` คั่น) |
 | `guard_ip_ssh_server_enable`, `guard_orphan_login_authentication`, `guard_vlan_ip_verify_source` | เปลี่ยนคำสั่งที่ใช้ไม่ได้บน Cisco (`ip ssh server enable`, `login authentication` ที่ไม่มี AAA list, `ip verify source` ในบล็อก `vlan`) เป็นคอมเมนต์ให้ตรวจสอบ |
 | `propagate_port_channel_l2` | คัดลอก `switchport mode trunk` / native / allowed VLAN ของ `Port-channel` ไปยังพอร์ตสมาชิก (Cisco จะ suspend สมาชิกที่ตั้งค่าไม่ตรงกัน) |
+| `advise_cisco_deploy` | (เฉพาะ Huawei → Cisco) เพิ่มคำเตือนก่อน deploy: `switchport trunk encapsulation dot1q` บน Catalyst รุ่นเก่า, พอร์ต L2 ที่ไม่มี `switchport mode` (DTP `dynamic auto`) และเลขพอร์ตแบบ `0/0/x` |
+
+### การตรวจแก้ขั้นสุดท้ายเมื่อปลายทางเป็น Huawei (ทุกโหมด รวมผลจาก AI)
+
+| ฟังก์ชัน (`app/core/renderers/huawei_vrp.py`) | สิ่งที่ทำ |
+|---|---|
+| `close_views` | เติม `quit` ที่ขาดหลัง `interface`, `port-group`, `user-interface`, `radius-server template`, `hwtacacs-server template`, `stp region-configuration` และ `bgp <asn>` (ปิด `ipv4-family` ก่อน) |
+| `order_undo_portswitch`, `order_lacp_static`, `order_eth_trunk` | จัดให้ `undo portswitch` เป็นบรรทัดแรกของ interface, `mode lacp-static` เป็นคำสั่งแรกของ Eth-Trunk และแสดง Eth-Trunk ก่อนพอร์ตสมาชิก |
+| `guard_eth_trunk_members` | เปลี่ยนคำสั่ง L2 (`port link-type`, `port trunk ...`, `port default vlan`) ที่ AI ใส่ในพอร์ตสมาชิก Eth-Trunk เป็นคอมเมนต์ให้ตรวจสอบ |
+| `dedupe_ospf_router_id` | เก็บ router-id ไว้เฉพาะในหัว `ospf <id> router-id <rid>` |
+| `order_global_dhcp_snooping` | วาง `dhcp snooping enable` ส่วนกลาง (และคำแนะนำ `dhcp enable`) ก่อน interface ที่มี `dhcp snooping trusted` |
+| `advise_snmp_agent` | เขียนคอมเมนต์แนะนำ `# แนะนำ: snmp-agent …` หนึ่งครั้งก่อนบรรทัด `snmp-agent` แรก (ไม่สร้างคำสั่งเอง) |
+| `guard_invalid_ipv4` | เปลี่ยนคำสั่งที่มี IPv4 address/mask ผิด (octet > 255 เช่น `255.255.255.3255`) เป็นคอมเมนต์พร้อม `WARN_INVALID_IPV4` |
+| `guard_snmp_acl_refs` | เตือน `WARN_SNMP_ACL_MISSING` เมื่อ `snmp-agent group v3 … acl <num>` อ้างถึง ACL ที่ไม่มีในผลลัพธ์ |
 
 ---
 
@@ -120,7 +134,7 @@ raw text ─► strip_secrets ─► Parser (แยกตามผู้ผล�
 | **NAT** | ไม่มีกฎแปลง NAT ในขอบเขตของข้อเสนอโครงงาน สามารถแปลงผ่าน AI ได้ (`ai_only` หรือผู้ใช้เลือกส่งเอง) และผลลัพธ์จะติดป้าย `มาจาก AI ต้องตรวจสอบก่อนใช้` เสมอ | AI เท่านั้น (ต้องตรวจสอบ) |
 | **QoS MQC** | Huawei `traffic classifier` / `traffic behavior` / `traffic policy` → Cisco `class-map` / `policy-map` (คำสั่งของ behavior อยู่ใต้ `class <classifier>` ใน `policy-map` เดียวกัน), `operator or` → `class-map match-any` | AI + ตัวตรวจขั้นสุดท้าย (QoS policy อยู่นอกขอบเขตของกฎ) |
 | **DHCP Snooping / DAI / IPSG** | `ip dhcp snooping vlan` ⇄ `dhcp snooping enable` รายบล็อก VLAN, trust ⇄ `dhcp snooping trusted`, DAI (`arp anti-attack check user-bind`) → `ip arp inspection vlan/trust`, IPSG `ip source check user-bind enable` ⇄ `ip verify source` | กฎ |
-| **SSH / AAA / SNMPv3** | SSH version/timeout/retries/source-interface, `login local` ⇄ `authentication-mode aaa`, SNMP view/location, แปลงกลุ่ม SNMPv3 แบบ deterministic เต็มรูปแบบ: `snmp-agent group v3 <g> privacy\|authentication\|noauthentication [read-view <rv>] [write-view <wv>] [notify-view <nv>] [acl <num>]` → `snmp-server group <g> v3 priv\|auth\|noauth [read <rv>] [write <wv>] [notify <nv>] [access <acl>]` (เลข Basic ACL ถูกแมปตามชนิดเป็น Standard ACL ของ Cisco; Advanced ACL ตั้งใจไม่แปลงเพราะ `access` รับเฉพาะ Standard ACL); **ข้อมูลลับทั้งหมดถูกลบออก** (รหัสผ่าน, ผู้ใช้, คีย์ VRRP/HSRP, community, ผู้ใช้ SNMPv3) และแทนด้วยคอมเมนต์แนะนำให้ตั้งค่าใหม่บนอุปกรณ์ | กฎ + ตัวกรองข้อมูลลับ |
+| **SSH / AAA / SNMPv3** | SSH version/timeout/retries/source-interface, `login local` ⇄ `authentication-mode aaa` (Huawei `aaa` ที่ใช้เข้า AAA view → `ไม่ต้องใช้คำสั่งนี้`), SNMP view (`snmp-server view` ⇄ `snmp-agent mib-view`) และ location (`snmp-server location` ⇄ `snmp-agent sys-info location`), Huawei `snmp-agent sys-info version …` → `ไม่ต้องใช้คำสั่งนี้` (Cisco เปิด SNMPv3 เองเมื่อมี `snmp-server group … v3`), แปลงกลุ่ม SNMPv3 แบบ deterministic เต็มรูปแบบ: `snmp-agent group v3 <g> privacy\|authentication\|noauthentication [read-view <rv>] [write-view <wv>] [notify-view <nv>] [acl <num>]` → `snmp-server group <g> v3 priv\|auth\|noauth [read <rv>] [write <wv>] [notify <nv>] [access <acl>]` (เลข Basic ACL ถูกแมปตามชนิดเป็น Standard ACL ของ Cisco; Advanced ACL ตั้งใจไม่แปลงเพราะ `access` รับเฉพาะ Standard ACL); **ข้อมูลลับทั้งหมดถูกลบออก** (รหัสผ่าน, ผู้ใช้, คีย์ VRRP/HSRP, community, ผู้ใช้ SNMPv3) และแทนด้วยคอมเมนต์แนะนำให้ตั้งค่าใหม่บนอุปกรณ์ | กฎ + ตัวกรองข้อมูลลับ |
 
 **นอกขอบเขต** (เขียนเป็นคอมเมนต์พร้อมป้ายให้ตรวจสอบ ไม่ทิ้ง): IPv6, OSPFv3, RIPng, IS-IS, Route-Map/Route-Policy, VRF,
 Tunnel และ ATM interface รวมถึงรายการ "ไม่รองรับ" อื่น ๆ ตามข้อเสนอโครงงาน
@@ -347,5 +361,6 @@ tests/
   js/convert_harness.js     Node harness ทดสอบสคริปต์หน้าเว็บจริง
   test_*.py                 ชุดทดสอบ: secret stripper, prescan, กฎ Tier 1–3, AI/hybrid, batch, deploy,
                             history, inventory/hardware, topology/settings, web UI และการตรวจขั้นสุดท้าย
-                            ฝั่ง Cisco (test_cisco_target_postprocessing.py)
+                            ฝั่ง Cisco (test_cisco_target_postprocessing.py), SNMPv3 (test_snmpv3_polish.py)
+                            และ Huawei AAA view (test_huawei_aaa_view.py)
 ```

@@ -149,7 +149,8 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    `class-map match-any <name>`; `ip snmp mib-view <args>` → `snmp-server view <args>` (Huawei order
    `included|excluded <view> <oid>` reordered to `<view> <oid> included|excluded`); indented `ospf network <type>`
    inside an `interface` block → `ip ospf network <type>` (`p2p`/`p2mp`/`nbma` → `point-to-point`/
-   `point-to-multipoint`/`non-broadcast`); provenance kept, so AI stays AI; the Cisco AI prompt also requires `hostname`, dash ranges, `logging trap
+   `point-to-multipoint`/`non-broadcast`); a top-level `snmp-server engineID local` without a hex engine ID →
+   review comment with `WARN_CISCO_SNMP_ENGINE_ID` (`% Incomplete command`); provenance kept, so AI stays AI; the Cisco AI prompt also requires `hostname`, dash ranges, `logging trap
    <level>` for `info-center source … log level <level>`, keeping `interface Eth-Trunk<id>` `description`
    lines on `interface Port-channel<id>`, `interface Vlan<id>` (never `Vlanif`), global `track <id> interface …`
    before the interface, `class-map match-any` for `operator or`, `ip ospf network …` and `snmp-server view …`),
@@ -309,7 +310,7 @@ tests/
   test_ai_only_safeguards.py  test_vrp_semantic_refinements.py  test_enterprise_core_upgrades.py
   test_cisco_target_refinements.py  test_huawei_cisco_medium_refinements.py
   test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
-  test_cisco_target_postprocessing.py  test_snmpv3_polish.py
+  test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.
