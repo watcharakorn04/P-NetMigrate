@@ -204,6 +204,10 @@ WARN_DHCP_RELAY = (
 ADVISORY_SNMP_AGENT = (
     "แนะนำ: snmp-agent — Huawei ต้องเปิดบริการ SNMP agent ด้วยคำสั่งนี้ใน system-view (ระบบไม่เติมคำสั่งนี้ให้เอง)"
 )
+WARN_INVALID_IPV4 = (
+    "ตัดออก: พบ IPv4 address/mask ที่มีเลขส่วนใดส่วนหนึ่งเกิน 255 (เช่นพิมพ์ผิดจาก AI) "
+    "คำสั่งนี้ใช้ไม่ได้บนอุปกรณ์จริง ต้องตรวจสอบและแก้ค่าเองก่อนใช้"
+)
 WARN_SNMP_AGENT = (
     "Cisco เปิด SNMP agent ให้อัตโนมัติเมื่อมีคำสั่ง snmp-server แต่ Huawei ต้องสั่ง snmp-agent เอง "
     "— ระบบไม่เติมคำสั่งนี้ให้ (เขียนไว้เป็นคำแนะนำใน Comment) และไม่แปลง community/user ของ SNMP"

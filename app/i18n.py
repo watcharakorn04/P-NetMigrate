@@ -238,6 +238,8 @@ _EXACT: dict[str, str] = {
                         "(it is written as a comment advisory); check on the target device",
     R.WARN_DHCP_RELAY: "Huawei needs dhcp enable in system-view before DHCP relay works — the system does not "
                        "add it (it is written as a comment advisory); check on the target device",
+    R.WARN_INVALID_IPV4: "Removed: an IPv4 address/mask has an octet above 255 (e.g. an AI typo) — the command "
+                         "would be rejected on the device; check and fix the value manually before use",
     R.WARN_SNMP_AGENT: "Cisco starts the SNMP agent with any snmp-server command, but Huawei needs snmp-agent — "
                        "the system does not add it (it is written as a comment advisory) and never converts SNMP "
                        "communities/users",

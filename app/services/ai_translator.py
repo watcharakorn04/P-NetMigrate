@@ -277,6 +277,17 @@ _TARGET_EXTRA_RULES = {
         "(e.g. 'Loopback0' -> 'LoopBack0', 'Vlan10' -> 'Vlanif10'); NEVER 'ssh server source-ip'.\n"
         "- SNMP: NEVER auto-add a bare 'snmp-agent' command unless it is explicitly present in the source; "
         "the system writes the advisory comment itself.\n"
+        "- ACL port matches: Cisco 'eq <port>' after the destination / source address -> "
+        "'destination-port eq <port>' / 'source-port eq <port>' in the Huawei 'rule' (e.g. "
+        "'rule 5 permit tcp source 10.0.0.0 0.0.0.255 destination 10.1.1.1 0 destination-port eq 22'). "
+        "NEVER write bare 'destination eq <port>' or 'source eq <port>' (VRP rejects it).\n"
+        "- VTY ACL binding: 'access-class <acl> in' inside 'line vty' MUST be preserved as "
+        "' acl <huawei_acl_number> inbound' inside 'user-interface vty ...' (use the mapped Huawei ACL "
+        "number). NEVER omit a VTY ACL binding: dropping it silently opens remote management access.\n"
+        "- Storm control action: Huawei VRP 'storm-control action' ONLY accepts 'block' or 'normal' "
+        "(e.g. ' storm-control action block'). NEVER emit 'storm-control action protect' or any other value.\n"
+        "- IPv4 addresses and masks: every octet MUST be 0-255 (e.g. '255.255.255.252', NEVER a typo such as "
+        "'255.255.255.3255'); copy addresses from the source exactly.\n"
     ),
     Vendor.CISCO_IOS_XE: "",
 }

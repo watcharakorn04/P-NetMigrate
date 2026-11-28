@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1108 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1121 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -128,7 +128,12 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    `rule_only`, and topology descriptions. `ai_translator.py` re-applies the filter (defence in
    depth). **Output sanitization:** every AI answer line is checked with `contains_secret()` and
    dropped, replaced by the `ADVISORY_AI_SECRET` advisory. Never rely on prompt instructions to hide
-   secrets. **Interactive commands** (`rsa local-key-pair create`, `crypto key generate`, …;
+   secrets. **IPv4 octet guard:** final Huawei assembly (`huawei_vrp.guard_invalid_ipv4`, every mode)
+   turns any command containing an IPv4 address/mask with an octet > 255 (LLM typo such as
+   `255.255.255.3255`) into a review comment with `WARN_INVALID_IPV4` (also added to the result
+   warnings), so it is never deployed; banner bodies are skipped. The Huawei AI prompt also requires
+   ACL `destination-port eq`/`source-port eq` (never bare `destination eq`), VTY `access-class <acl> in`
+   kept as `acl <num> inbound`, and `storm-control action` only `block`/`normal` (never `protect`). **Interactive commands** (`rsa local-key-pair create`, `crypto key generate`, …;
    `secret_stripper.is_interactive_command`) in AI answers are replaced by the SYSTEM comment
    `ADVISORY_AI_INTERACTIVE` ("ตัดข้อมูลลับออก …") because they prompt `[Y/N]` and hang scripted pushes.
 3. **Never output secrets.** Passwords, hashes and keys never appear in converted files, neither as
@@ -274,6 +279,7 @@ tests/
   test_two_tuple_ports.py  test_medium_verification.py  test_banner_stp_vlan_order.py
   test_enterprise_verification.py  test_enterprise_guardrails.py
   test_final_refinements.py  test_rule_refinements_round3.py  test_vrp_precision_polish.py
+  test_ai_only_safeguards.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

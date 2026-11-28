@@ -25,6 +25,7 @@ from app.core.renderers.common import (
     WARN_DHCP_RELAY,
     WARN_OSPF_LOG_DETAIL,
     WARN_SNMP_AGENT,
+    WARN_INVALID_IPV4,
     WARN_DHCP_ENABLE,
     WARN_DHCP_SNOOPING_VLAN_UNDECLARED,
     WARN_STELNET,
@@ -525,6 +526,42 @@ def advise_snmp_agent(lines: list[RenderedLine]) -> list[RenderedLine]:
         warning=WARN_SNMP_AGENT,
     )
     return lines[:first] + [advisory] + lines[first:]
+
+
+_DOTTED_QUAD = re.compile(r"(?<![\w.])(\d+)\.(\d+)\.(\d+)\.(\d+)(?![\w.])")
+_BANNER_START = re.compile(r"^header\s+\S+\s+information\s+(\S)", re.IGNORECASE)
+
+
+def has_invalid_ipv4(text: str) -> bool:
+    """True when `text` contains a dotted-quad with an octet above 255 (or longer than 3 digits)."""
+    return any(any(len(o) > 3 or int(o) > 255 for o in m.groups()) for m in _DOTTED_QUAD.finditer(text))
+
+
+def guard_invalid_ipv4(lines: list[RenderedLine]) -> list[RenderedLine]:
+    """Any emitted command whose IPv4 address/mask has an invalid octet (> 255, e.g. the LLM typo
+    `255.255.255.3255`) becomes a review comment with `WARN_INVALID_IPV4`, so it is flagged and
+    never deployed. Banner bodies (free text) are left alone."""
+    out: list[RenderedLine] = []
+    delimiter: Optional[str] = None
+    for line in lines:
+        text = line.text.strip()
+        if delimiter is not None:  # inside a multi-line banner body
+            if delimiter in text:
+                delimiter = None
+            out.append(line)
+            continue
+        if not line.is_comment and (m := _BANNER_START.match(text)):
+            if text.count(m[1]) < 2:
+                delimiter = m[1]
+            out.append(line)
+            continue
+        if not line.is_comment and has_invalid_ipv4(text):
+            flagged = _commented(line, WARN_INVALID_IPV4)
+            flagged.warning = WARN_INVALID_IPV4
+            out.append(flagged)
+            continue
+        out.append(line)
+    return out
 
 
 _ETH_TRUNK_HEADER = re.compile(r"^interface\s+eth-trunk\s*(\d+)$", re.IGNORECASE)
