@@ -278,7 +278,11 @@ _EXACT: dict[str, str] = {
                              "check the other commands on this port",
     R.WARN_VOICE_VLAN_HYBRID: "Huawei: a port carrying both an access VLAN and a voice VLAN must become port link-type "
                               "hybrid with port hybrid tagged vlan <voice_vid> and port hybrid untagged vlan "
-                              "<access_vid> — the system does not convert it to hybrid; configure it on the target",
+                              "<access_vid> — the system converts it to hybrid only when the source port also has "
+                              "switchport access vlan; check it on the target",
+    R.WARN_VOICE_VLAN_HYBRID_PORT: "Huawei: port link-type access rejects voice-vlan — the system converted this access + "
+                                   "voice VLAN port to port link-type hybrid (pvid and untagged = access VLAN, tagged = "
+                                   "voice VLAN); check before use",
     R.WARN_HSRP_TO_VRRP: "HSRP is Cisco-proprietary — Huawei uses VRRP instead, so every device in the group must run "
                          "VRRP, and VRRP preempts by default (HSRP does not); please check",
     R.WARN_VRRP_NO_VIRTUAL_IP: "No convertible virtual IP for this group — Huawei needs vrrp vrid <id> virtual-ip <ip> "

@@ -29,6 +29,7 @@ from app.core.renderers.common import (
     WARN_HSRP_TO_VRRP,
     WARN_STP_ROOT_SINGLE_INSTANCE,
     WARN_VOICE_VLAN_HYBRID,
+    WARN_VOICE_VLAN_HYBRID_PORT,
     WARN_VRRP_NO_VIRTUAL_IP,
     LineWriter,
     acl_default_action_warning,
@@ -91,15 +92,26 @@ def _render_interface(w: LineWriter, ir: DeviceConfigIR, iface: InterfaceIR) -> 
     if iface.link_protocol:
         warn = hdlc_warning(name) if iface.link_protocol == "hdlc" else None
         w.cmd(f" link-protocol {iface.link_protocol}", D, fl.get("link_protocol"), warn)
-    if iface.port_mode:
+    # access VLAN + voice VLAN: VRP rejects `voice-vlan` on an access port, so the port becomes hybrid
+    # (pvid/untagged = access VLAN, tagged = voice VLAN).
+    hybrid_voice = (iface.voice_vlan is not None and iface.access_vlan is not None
+                    and iface.port_mode in (None, "access"))
+    if hybrid_voice:
+        av, vv = iface.access_vlan, iface.voice_vlan
+        w.cmd(" port link-type hybrid", S, fl.get("port_mode", fl.get("access_vlan")), WARN_VOICE_VLAN_HYBRID_PORT)
+        w.cmd(f" port hybrid pvid vlan {av}", S, fl.get("access_vlan"))
+        w.cmd(f" port hybrid untagged vlan {av}", S, fl.get("access_vlan"))
+        w.cmd(f" port hybrid tagged vlan {vv}", S, fl.get("voice_vlan"))
+        w.cmd(f" voice-vlan {vv} enable", D, fl.get("voice_vlan"))
+    elif iface.port_mode:
         w.cmd(f" port link-type {iface.port_mode}", D, fl.get("port_mode"), trunk_warning(iface, name))
         if iface.port_mode == "trunk" and iface.trunk_allowed_vlans is None:
             # Advice only (comment, never deployed): the proposal allows no auto-filled
             # command except the BGP activation block (§2.3.2 item 5).
             w.advisory(ADVISORY_TRUNK_ALLOW_ALL, fl.get("port_mode"))
-    if iface.access_vlan is not None:
+    if iface.access_vlan is not None and not hybrid_voice:
         w.cmd(f" port default vlan {iface.access_vlan}", D, fl.get("access_vlan"))
-    if iface.voice_vlan is not None:
+    if iface.voice_vlan is not None and not hybrid_voice:
         w.cmd(f" voice-vlan {iface.voice_vlan} enable", D, fl.get("voice_vlan"), WARN_VOICE_VLAN_HYBRID)
     if iface.trunk_allowed_vlans:
         vlans = format_huawei_vlan_list(iface.trunk_allowed_vlans)
@@ -184,8 +196,6 @@ def _render_ospf(w: LineWriter, ir: DeviceConfigIR) -> None:
         w.cmd(f" undo silent-interface {display_name(ref, H)}", S, fl.get(f"non_silent {ref.if_type}{ref.number}"))
     for ref in ospf.silent_interfaces:
         w.cmd(f" silent-interface {display_name(ref, H)}", S, src)
-    if ospf.default_originate:
-        w.cmd(" default-route-advertise", S, fl.get("default_originate"))
     for r in ospf.redistribute:
         w.cmd(f" {huawei_import_route(r, 'ospf')}", T, r.source_line)
     for area in ospf.areas:
@@ -194,9 +204,11 @@ def _render_ospf(w: LineWriter, ir: DeviceConfigIR) -> None:
             w.cmd("  stub", S, area.field_lines.get("stub"))
         for net in area.networks:
             w.cmd(f"  network {net.address} {net.wildcard}", S, net.source_line)
+        w.cmd(" quit", S, src)  # every `area` view is closed: what follows belongs to the `ospf` view
+    if ospf.default_originate:  # `ospf` view level, never nested inside `area`
+        w.cmd(" default-route-advertise", S, fl.get("default_originate"))
     w.notes(ospf.notes)
-    if "exit" in fl:
-        w.exit_view(fl["exit"], 2 if ospf.areas else 1)
+    w.cmd("quit", D, fl.get("exit", src))  # close the `ospf` view cleanly
     w.separator()
 
 

@@ -440,14 +440,18 @@ class TestOspf:
         assert block(result, "ospf 1 router-id 1.1.1.1") == [
             "ospf 1 router-id 1.1.1.1",
             " silent-interface Vlanif10",
-            " default-route-advertise",
             " area 0.0.0.0",
             "  network 192.168.10.0 0.0.0.255",
             "  network 10.1.1.0 0.0.0.3",
+            " quit",
             " area 0.0.0.1",
             "  stub",
             "  network 1.1.1.1 0.0.0.0",
+            " quit",
+            " default-route-advertise",
         ]
+        out = commands(result)
+        assert out[out.index(" default-route-advertise") + 1] == "quit"
 
     def test_huawei_to_cisco_structure(self):
         result = h2c(HUAWEI_OSPF)

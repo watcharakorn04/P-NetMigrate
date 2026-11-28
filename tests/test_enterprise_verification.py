@@ -29,7 +29,7 @@ from app.core.renderers.common import (
     WARN_HSRP_TO_VRRP,
     WARN_STP_ROOT_SINGLE_INSTANCE,
     WARN_TRACK_OBJECT_ASSIGNED,
-    WARN_VOICE_VLAN_HYBRID,
+    WARN_VOICE_VLAN_HYBRID, WARN_VOICE_VLAN_HYBRID_PORT,
     WARN_VRRP_NO_VIRTUAL_IP,
 )
 from app.core.renderers.huawei_vrp import order_eth_trunk
@@ -396,10 +396,18 @@ class TestVoiceVlan:
 
     def test_cisco_to_huawei(self):
         result = c2h(self.SRC)
-        line = cmd(result, "voice-vlan 20 enable")
-        assert line.provenance is RULE and line.warning == WARN_VOICE_VLAN_HYBRID
+        assert block(result, "interface GigabitEthernet0/0/5") == [
+            "interface GigabitEthernet0/0/5", " port link-type hybrid", " port hybrid pvid vlan 10",
+            " port hybrid untagged vlan 10", " port hybrid tagged vlan 20", " voice-vlan 20 enable"]
+        assert all(l.provenance is RULE for l in result.lines if not l.is_comment)
+        assert cmd(result, "port link-type hybrid").warning == WARN_VOICE_VLAN_HYBRID_PORT
         assert not result.unconverted_items
-        assert not has_cmd(result, "port link-type hybrid")  # advice only, never converted to hybrid
+        assert not has_cmd(result, "port link-type access") and not has_cmd(result, "port default vlan 10")
+
+    def test_voice_only_keeps_warning(self):
+        result = c2h("interface GigabitEthernet0/0/5\n switchport voice vlan 20\n")
+        assert cmd(result, "voice-vlan 20 enable").warning == WARN_VOICE_VLAN_HYBRID
+        assert not has_cmd(result, "port link-type hybrid")
 
     def test_warning_names_the_hybrid_commands(self):
         for needle in ("port link-type hybrid", "port hybrid tagged vlan", "port hybrid untagged vlan"):
@@ -416,7 +424,9 @@ class TestVoiceVlan:
     def test_ai_prompt(self):
         prompt = _system_prompt(C, H)
         assert "'switchport voice vlan <vid>' -> 'voice-vlan <vid> enable'" in prompt
-        assert "'port hybrid tagged vlan <vid>'" in prompt and "'port hybrid untagged vlan <access_vid>'" in prompt
+        for needle in ("'port link-type hybrid'", "'port hybrid pvid vlan <avid>'", "'port hybrid untagged vlan <avid>'",
+                       "'port hybrid tagged vlan <vvid>'", "'voice-vlan <vvid> enable'"):
+            assert needle in prompt, needle
 
 
 # =========================================================================== 5. OSPF p2p & silent-interface
@@ -683,7 +693,8 @@ class TestEnterpriseEndToEnd:
 @pytest.mark.parametrize(
     "message",
     [
-        WARN_STP_ROOT_SINGLE_INSTANCE, WARN_ETH_TRUNK_MEMBER, WARN_VOICE_VLAN_HYBRID, WARN_HSRP_TO_VRRP,
+        WARN_STP_ROOT_SINGLE_INSTANCE, WARN_ETH_TRUNK_MEMBER, WARN_VOICE_VLAN_HYBRID, WARN_VOICE_VLAN_HYBRID_PORT,
+        WARN_HSRP_TO_VRRP,
         WARN_VRRP_NO_VIRTUAL_IP, WARN_TRACK_OBJECT_ASSIGNED, WARN_CISCO_VRRP,
         REASON_CHANNEL_PROTOCOL, REASON_CHANNEL_MODE_CONFLICT, REASON_LACP_NOT_TRUNK, REASON_VRRP_PREEMPT,
         REASON_TRACK_UNUSED, REASON_TRACK_UNKNOWN, REASON_STORM_FRACTION, REASON_STP_ROOT_CONFLICT,

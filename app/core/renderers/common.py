@@ -231,8 +231,12 @@ WARN_ETH_TRUNK_MEMBER = (
 )
 WARN_VOICE_VLAN_HYBRID = (
     "Huawei: ถ้าพอร์ตใช้ทั้ง access VLAN และ voice VLAN ต้องเปลี่ยนเป็น port link-type hybrid พร้อม "
-    "port hybrid tagged vlan <voice_vid> และ port hybrid untagged vlan <access_vid> — ระบบไม่แปลงเป็น hybrid ให้เอง "
-    "กรุณาตั้งค่าเองบนอุปกรณ์ปลายทาง"
+    "port hybrid tagged vlan <voice_vid> และ port hybrid untagged vlan <access_vid> — ระบบแปลงเป็น hybrid ให้เฉพาะเมื่อ "
+    "พอร์ตต้นทางระบุ switchport access vlan ด้วย กรุณาตรวจสอบบนอุปกรณ์ปลายทาง"
+)
+WARN_VOICE_VLAN_HYBRID_PORT = (
+    "Huawei: port link-type access ไม่รับคำสั่ง voice-vlan — ระบบแปลงพอร์ต access + voice VLAN เป็น "
+    "port link-type hybrid (pvid และ untagged = access VLAN, tagged = voice VLAN) กรุณาตรวจสอบก่อนใช้"
 )
 WARN_HSRP_TO_VRRP = (
     "HSRP เป็นโปรโตคอลเฉพาะของ Cisco — Huawei ใช้ VRRP แทน อุปกรณ์ทุกตัวในกลุ่มต้องใช้ VRRP เหมือนกัน "
