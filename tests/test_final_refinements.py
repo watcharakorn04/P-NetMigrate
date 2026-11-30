@@ -9,11 +9,11 @@
 
 from __future__ import annotations
 
-from app.core.ir import Provenance
-from app.core.renderers.common import WARN_VOICE_VLAN_HYBRID_PORT
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.ir import Provenance
+from backend.core.renderers.common import WARN_VOICE_VLAN_HYBRID_PORT
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block, c2h, cmd, commands, comments_with, h2c, has_cmd
 
 

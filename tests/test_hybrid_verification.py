@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.engine import convert, convert_selected
-from app.core.ir import ConversionMode, Provenance
-from app.core.parsers import parse_config
-from app.core.rules import tier1_system
-from app.core.rules.tier1_system import REASON_LOGGING_SYNCHRONOUS
-from app.services.ai_translator import AIItem, _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.engine import convert, convert_selected
+from backend.core.ir import ConversionMode, Provenance
+from backend.core.parsers import parse_config
+from backend.core.rules import tier1_system
+from backend.core.rules.tier1_system import REASON_LOGGING_SYNCHRONOUS
+from backend.services.ai_translator import AIItem, _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block_result, c2h, cmd, commands, comments_with, has_cmd
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY

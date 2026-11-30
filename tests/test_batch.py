@@ -10,16 +10,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.ir import Vendor
-from app.core.vendor_detect import detect_vendor
-from app.deps import get_translator
-from app.main import app
-from app.services import batch_service as batch
+from backend.config import Settings, get_settings
+from backend.core.ir import Vendor
+from backend.core.vendor_detect import detect_vendor
+from backend.deps import get_translator
+from backend.main import app
+from backend.services import batch_service as batch
 from tests.test_ai_hybrid import CISCO_SECRETS, HUAWEI_SECRETS
 
 FIXTURES = Path(__file__).parent / "fixtures"
-SAMPLES = Path(__file__).parent.parent / "app" / "static" / "samples"
+SAMPLES = Path(__file__).parent.parent / "frontend" / "static" / "samples"
 CISCO = (SAMPLES / "cisco_sample.txt").read_text(encoding="utf-8")
 HUAWEI = (SAMPLES / "huawei_sample.txt").read_text(encoding="utf-8")
 
@@ -146,7 +146,7 @@ class TestConversionAndPackaging:
         assert any(r["status"] == "skipped" for r in rows)
 
         records = batch.batch_records(db, "a" * 32)
-        from app.services.history_service import skipped_for_batch
+        from backend.services.history_service import skipped_for_batch
         data = batch.build_output_zip("a" * 32, records, skipped_for_batch(db, "a" * 32))
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             names = zf.namelist()

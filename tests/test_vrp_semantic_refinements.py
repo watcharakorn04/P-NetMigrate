@@ -13,14 +13,14 @@
 
 from __future__ import annotations
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance
-from app.core.parsers import parse_config
-from app.core.prescan import prescan_config
-from app.core.rules.base import auto_ai_eligible
-from app.core.rules.tier2_services import REASON_STP_ROOT_CONFLICT
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance
+from backend.core.parsers import parse_config
+from backend.core.prescan import prescan_config
+from backend.core.rules.base import auto_ai_eligible
+from backend.core.rules.tier2_services import REASON_STP_ROOT_CONFLICT
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, c2h, cmd, commands, has_cmd, h2c
 
 HUAWEI_PROMPT = _system_prompt(C, H)

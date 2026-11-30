@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.db import Database
-from app.deps import get_db
-from app.main import app
-from app.services import deploy_service
+from backend.db import Database
+from backend.deps import get_db
+from backend.main import app
+from backend.services import deploy_service
 
 
 @pytest.fixture

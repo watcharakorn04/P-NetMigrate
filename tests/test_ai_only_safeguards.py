@@ -9,13 +9,13 @@
 
 from __future__ import annotations
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.common import WARN_INVALID_IPV4
-from app.core.renderers.huawei_vrp import guard_invalid_ipv4, has_invalid_ipv4
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.common import WARN_INVALID_IPV4
+from backend.core.renderers.huawei_vrp import guard_invalid_ipv4, has_invalid_ipv4
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, c2h, comments_with, has_cmd
 
 AI_ONLY = ConversionMode.AI_ONLY

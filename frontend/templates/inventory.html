@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ t('inv_title') }} · NetMigrate{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-screen-2xl space-y-6">
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="min-w-0 flex-1">
+      <h1 class="nm-h1">{{ t('inv_title') }}</h1>
+      <p class="nm-sub">{{ t('inv_subtitle') }}</p>
+    </div>
+    <button id="inv-sample" type="button" data-inv-sample title="{{ t('inv_sample_tip') }}"
+            class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+      {{ t('inv_sample') }}
+    </button>
+  </div>
+  <p id="inv-notice" role="status" class="-mt-3 text-sm text-slate-500 empty:hidden dark:text-slate-400"></p>
+
+  <!-- summary strip: whole register, refreshed after every load / add / edit / delete -->
+  <dl id="inv-summary" aria-live="polite" class="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900" title="{{ t('inv_sum_total_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('inv_sum_total') }}</dt>
+      <dd id="inv-sum-total" class="mt-1 text-2xl font-semibold tabular-nums">0</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('inv_sum_cisco') }}</dt>
+      <dd id="inv-sum-cisco" class="mt-1 text-2xl font-semibold tabular-nums text-sky-600 dark:text-sky-400">0</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('inv_sum_huawei') }}</dt>
+      <dd id="inv-sum-huawei" class="mt-1 text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">0</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900" title="{{ t('inv_sum_active_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('inv_sum_active') }}</dt>
+      <dd id="inv-sum-active" class="mt-1 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">0</dd>
+    </div>
+  </dl>
+
+  <div class="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+    <!-- form -->
+    <section class="nm-card min-w-0">
+      <h2 id="inv-form-title" class="text-sm font-semibold">{{ t('inv_add') }}</h2>
+      <form id="inv-form" class="mt-3 grid gap-3" autocomplete="off">
+        <input type="hidden" id="inv-id">
+        <label><span class="nm-label">{{ t('inv_name') }} *</span><input id="inv-name" required maxlength="64" class="nm-input"></label>
+        <label><span class="nm-label">{{ t('inv_ip') }} *</span><input id="inv-ip" required placeholder="192.0.2.10" class="nm-input font-mono"></label>
+        <div class="grid grid-cols-2 gap-3">
+          <label><span class="nm-label">{{ t('vendor') }} *</span>
+            <select id="inv-vendor" class="nm-input"><option value="cisco_ios_xe">Cisco IOS-XE</option><option value="huawei_vrp">Huawei VRP</option></select></label>
+          <label><span class="nm-label">{{ t('inv_ssh_port') }}</span><input id="inv-port" type="number" min="1" max="65535" value="22" class="nm-input"></label>
+        </div>
+        <label><span class="nm-label">{{ t('inv_model') }}</span>
+          <select id="inv-model" class="nm-input"><option value="">{{ t('inv_model_none') }}</option>
+            {% for vendor, label in [('cisco_ios_xe', 'Cisco IOS-XE'), ('huawei_vrp', 'Huawei VRP')] %}
+            <optgroup label="{{ label }}" data-vendor-group="{{ vendor }}">
+              {% for m in catalog if m.vendor == vendor %}<option value="{{ m.key }}" data-vendor="{{ m.vendor }}">{{ m.display }} ({{ m.capacity }} {{ t('ports') }})</option>{% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+          <span id="inv-model-hint" class="mt-1 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{{ t('inv_model_unlisted') }}</span></label>
+        <label><span class="nm-label">{{ t('inv_os') }}</span><input id="inv-os" maxlength="64" placeholder="17.9.4 / V200R010" class="nm-input"></label>
+        <label><span class="nm-label">{{ t('inv_location') }}</span><input id="inv-location" maxlength="128" class="nm-input"></label>
+        <label><span class="nm-label">{{ t('status') }}</span>
+          <select id="inv-status" class="nm-input">{% for s in statuses %}<option value="{{ s }}">{{ t('dev_status_' ~ s) }}</option>{% endfor %}</select></label>
+        <p class="rounded-md bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">{{ t('inv_no_credentials') }}</p>
+        <p id="inv-error" role="alert" class="text-sm font-medium text-rose-600 dark:text-rose-400"></p>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" id="inv-save" class="nm-btn-primary">{{ t('save') }}</button>
+          <button type="button" id="inv-clear" class="rounded-md px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">{{ t('clear') }}</button>
+          <button type="button" id="inv-cancel" class="nm-btn hidden">{{ t('cancel') }}</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- list -->
+    <section class="nm-card min-w-0 p-0">
+      <div class="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4 dark:border-slate-800">
+        <label class="min-w-[12rem] flex-1"><span class="nm-label">{{ t('search') }}</span>
+          <input id="inv-q" type="search" class="nm-input" placeholder="{{ t('inv_search_ph') }}"></label>
+        <label><span class="nm-label">{{ t('vendor') }}</span>
+          <select id="inv-f-vendor" class="nm-input"><option value="">{{ t('all') }}</option><option value="cisco_ios_xe">Cisco IOS-XE</option><option value="huawei_vrp">Huawei VRP</option></select></label>
+        <label><span class="nm-label">{{ t('inv_location') }}</span><input id="inv-f-location" class="nm-input w-36"></label>
+        <label><span class="nm-label">{{ t('status') }}</span>
+          <select id="inv-f-status" class="nm-input"><option value="">{{ t('inv_f_status_all') }}</option>{% for s in statuses %}<option value="{{ s }}">{{ t('dev_status_' ~ s) }}</option>{% endfor %}</select></label>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="inv-reset" data-inv-reset title="{{ t('inv_reset_tip') }}" class="nm-btn">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0012 2.5M18.5 9a7 7 0 00-12-2.5"/></svg>
+            {{ t('inv_reset') }}</button>
+          <button type="button" id="inv-export" data-inv-export title="{{ t('inv_export_tip') }}" class="nm-btn">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+            {{ t('inv_export') }}</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="border-b border-slate-200 dark:border-slate-800"><tr>
+            <th class="nm-th whitespace-nowrap px-2.5">{{ t('inv_name') }}</th><th class="nm-th whitespace-nowrap px-2.5">{{ t('inv_ip') }}</th><th class="nm-th whitespace-nowrap px-2.5">{{ t('vendor') }}</th>
+            <th class="nm-th px-2.5">{{ t('inv_model') }} / {{ t('inv_os') }}</th><th class="nm-th px-2.5">{{ t('inv_location') }}</th>
+            <th class="nm-th whitespace-nowrap px-2.5">{{ t('status') }}</th><th class="nm-th whitespace-nowrap px-2.5"></th></tr></thead>
+          <tbody id="inv-rows" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/inventory.js?v={{ asset_v }}"></script>
+{% endblock %}

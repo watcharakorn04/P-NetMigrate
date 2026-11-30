@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from app.core.engine import convert
-from app.core.ir import Provenance, SyntaxCategory
-from app.core.parsers import parse_config
-from app.core.prescan import prescan_config
-from app.core.secret_stripper import contains_secret
+from backend.core.engine import convert
+from backend.core.ir import Provenance, SyntaxCategory
+from backend.core.parsers import parse_config
+from backend.core.prescan import prescan_config
+from backend.core.secret_stripper import contains_secret
 from tests.helpers import C, H, block, block_result, c2h, cmd, commands, comments_with, h2c, has_cmd
 
 FIXTURES = Path(__file__).parent / "fixtures"

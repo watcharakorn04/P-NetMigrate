@@ -22,21 +22,21 @@ import re
 
 import pytest
 
-from app.core.engine import (
+from backend.core.engine import (
     ADVISORY_AI_INTERACTIVE,
     NOTICE_HYBRID_NOTHING_TO_SEND,
     convert,
     convert_selected,
 )
-from app.core.ir import ConversionMode, Provenance
-from app.core.parsers import parse_config
-from app.core.renderers.common import ADVISORY_DHCP_ENABLE, WARN_DHCP_ENABLE, WARN_DHCP_SNOOPING_VLAN_UNDECLARED
-from app.core.rules.tier1_vlan import REASON_BPDUGUARD_INTERFACE
-from app.core.rules.tier2_services import REASON_DHCP_SERVICE, format_cisco_timezone, format_huawei_timezone
-from app.core.secret_stripper import contains_secret, is_interactive_command
-from app.i18n import translate_message
-from app.services.ai_translator import AIItem, _system_prompt
-from app.services.deploy_service import R_INTERACTIVE, build_plan, final_commands, plan_from_text
+from backend.core.ir import ConversionMode, Provenance
+from backend.core.parsers import parse_config
+from backend.core.renderers.common import ADVISORY_DHCP_ENABLE, WARN_DHCP_ENABLE, WARN_DHCP_SNOOPING_VLAN_UNDECLARED
+from backend.core.rules.tier1_vlan import REASON_BPDUGUARD_INTERFACE
+from backend.core.rules.tier2_services import REASON_DHCP_SERVICE, format_cisco_timezone, format_huawei_timezone
+from backend.core.secret_stripper import contains_secret, is_interactive_command
+from backend.i18n import translate_message
+from backend.services.ai_translator import AIItem, _system_prompt
+from backend.services.deploy_service import R_INTERACTIVE, build_plan, final_commands, plan_from_text
 from tests.helpers import C, H, block, block_result, c2h, cmd, commands, comments_with, h2c, has_cmd
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY
@@ -184,7 +184,7 @@ class TestInteractiveKeyGeneration:
         assert plan.commands == [] and plan.removed[0]["reason"] == R_INTERACTIVE
 
     def test_interactive_reason_has_both_languages(self):
-        from app.i18n_pages import UI_PAGES
+        from backend.i18n_pages import UI_PAGES
 
         entry = UI_PAGES["dep_reason_interactive"]
         assert entry["th"] and entry["en"]

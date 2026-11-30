@@ -16,22 +16,22 @@ import re
 
 import pytest
 
-from app.core.engine import convert, convert_selected
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.parsers import parse_config
-from app.core.prescan import prescan_config
-from app.core.renderers.common import (
+from backend.core.engine import convert, convert_selected
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.parsers import parse_config
+from backend.core.prescan import prescan_config
+from backend.core.renderers.common import (
     ADVISORY_DHCP_ENABLE,
     WARN_BANNER_DELIMITER,
     WARN_BANNER_MOTD_SHELL,
     WARN_STP_EDGE_DEFAULT,
     WARN_STP_RSTP,
 )
-from app.core.renderers.huawei_vrp import order_global_dhcp_snooping
-from app.core.rules.base import REASON_BAD_VALUE
-from app.i18n import translate_message
-from app.services.ai_translator import AIItem, _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.renderers.huawei_vrp import order_global_dhcp_snooping
+from backend.core.rules.base import REASON_BAD_VALUE
+from backend.i18n import translate_message
+from backend.services.ai_translator import AIItem, _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, c2h, cmd, commands, comments_with, h2c, has_cmd
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY

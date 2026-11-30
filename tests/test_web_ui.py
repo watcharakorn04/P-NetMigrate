@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.ir import Provenance
-from app.i18n import PROVENANCE_EN, UI, provenance_label, translate_message, ui_dict
-from app.main import app, get_translator
+from backend.config import Settings, get_settings
+from backend.core.ir import Provenance
+from backend.i18n import PROVENANCE_EN, UI, provenance_label, translate_message, ui_dict
+from backend.main import app, get_translator
 from tests.test_ai_hybrid import API_KEY, CISCO_SECRETS, MIXED, FakeLLM, echo_items
 
 FIXTURES = Path(__file__).parent / "fixtures"
-SAMPLES = Path(__file__).parent.parent / "app" / "static" / "samples"
+SAMPLES = Path(__file__).parent.parent / "frontend" / "static" / "samples"
 
 
 @pytest.fixture
@@ -53,12 +53,13 @@ class TestI18n:
         for key, entry in UI.items():
             assert set(entry) == {"th", "en"} and all(entry.values()), key
         assert ui_dict("en")["prov_AI"] == "AI-generated (Review Required)"
-        assert ui_dict("xx")["prov_AI"] == "มาจาก AI ต้องตรวจสอบก่อนใช้"  # unknown -> Thai default
+        assert ui_dict("th")["prov_AI"] == "มาจาก AI ต้องตรวจสอบก่อนใช้"
+        assert ui_dict("xx")["prov_AI"] == "AI-generated (Review Required)"  # unknown -> English default
 
     @pytest.mark.parametrize("fixture", sorted(p.name for p in FIXTURES.glob("*.txt")) + ["cisco_sample.txt", "huawei_sample.txt"])
     def test_every_engine_message_has_an_english_rendering(self, fixture):
-        from app.core.engine import convert
-        from app.core.ir import Vendor
+        from backend.core.engine import convert
+        from backend.core.ir import Vendor
 
         path = FIXTURES / fixture if (FIXTURES / fixture).exists() else SAMPLES / fixture
         source = Vendor.HUAWEI_VRP if "huawei" in fixture else Vendor.CISCO_IOS_XE
@@ -104,9 +105,25 @@ class TestPages:
         client.get("/?lang=th")
         assert "แปลงคำสั่งแบบไฟล์เดี่ยว" in client.get("/").text
 
-    def test_unknown_language_defaults_to_thai(self, client):
+    def test_unknown_language_defaults_to_english(self, client):
         no_key()
-        assert '<html lang="th">' in client.get("/?lang=fr").text
+        assert '<html lang="en">' in client.get("/?lang=fr").text
+
+    def test_no_language_preference_defaults_to_english(self, client):
+        no_key()
+        client.cookies.clear()
+        html = client.get("/").text
+        assert '<html lang="en">' in html
+        assert html.index('data-lang-link="en"') < html.index('data-lang-link="th"')  # EN first, TH second
+
+    def test_thai_still_selectable_by_query_and_cookie(self, client):
+        no_key()
+        client.cookies.clear()
+        assert '<html lang="th">' in client.get("/?lang=th").text
+        assert '<html lang="th">' in client.get("/").text  # remembered via the lang cookie
+        client.cookies.clear()
+        client.cookies.set("lang", "th")
+        assert '<html lang="th">' in client.get("/").text
 
     def test_navigation_lists_all_eight_modules(self, client):
         no_key()
@@ -168,7 +185,7 @@ class TestHealthLanguage:
 class TestPrescanApi:
     def test_text(self, client):
         no_key()
-        body = client.post("/api/prescan", data={"direction": "c2h", "config": MIXED}).json()
+        body = client.post("/api/prescan", data={"direction": "c2h", "config": MIXED, "lang": "th"}).json()
         assert body["total_lines"] == 8
         assert body["unsupported_lines"] == 5
         assert body["coverage_percent"] == 37.5
@@ -204,7 +221,7 @@ class TestPrescanApi:
 class TestConvertApi:
     def test_rule_only_text(self, client):
         no_key()
-        body = client.post("/api/convert", data={"direction": "c2h", "mode": "rule_only", "config": MIXED}).json()
+        body = client.post("/api/convert", data={"direction": "c2h", "mode": "rule_only", "config": MIXED, "lang": "th"}).json()
         assert body["effective_mode"] == "rule_only"
         sysname = next(l for l in body["lines"] if l["text"] == "sysname R1")
         assert sysname["provenance"] == "RULE" and sysname["label"] == "มาจากกฎ"

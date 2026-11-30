@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.core.engine import ConversionResult, convert
-from app.core.ir import RenderedLine, Vendor
+from backend.core.engine import ConversionResult, convert
+from backend.core.ir import RenderedLine, Vendor
 
 C = Vendor.CISCO_IOS_XE
 H = Vendor.HUAWEI_VRP

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ t('batch_title') }} · NetMigrate{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-screen-2xl space-y-4">
+{% include "partials/convert_tabs.html" %}
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">{{ t('batch_title') }}</h1>
+    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ t('batch_subtitle') }}</p>
+  </div>
+
+  <!-- ============================ control header (same design language as Single Conversion) -->
+  <section class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <label id="dropzone" for="batch-files"
+           class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 transition hover:border-teal-400 hover:bg-teal-50/40 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-teal-500/5">
+      <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"/></svg>
+      <span class="font-medium text-slate-700 dark:text-slate-200">{{ t('batch_drop') }}</span>
+      <span class="text-xs">{{ t('batch_drop_hint') }}</span>
+      <input id="batch-files" type="file" multiple accept=".txt,.cfg,.zip" class="sr-only">
+    </label>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <label class="flex min-w-[15rem] flex-1 items-center gap-2 sm:flex-none">
+        <span class="shrink-0 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('batch_default_direction') }}</span>
+        <select id="batch-direction" class="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30 sm:w-auto dark:border-slate-700 dark:bg-slate-950">
+          <option value="auto">{{ t('dir_auto') }}</option>
+          <option value="c2h">{{ t('dir_c2h') }}</option>
+          <option value="h2c">{{ t('dir_h2c') }}</option>
+        </select>
+      </label>
+      <span class="mx-1 hidden h-6 w-px bg-slate-200 sm:block dark:bg-slate-700" aria-hidden="true"></span>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="batch-sample" type="button" data-batch-sample title="{{ t('batch_sample_tip') }}"
+                class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+          {{ t('batch_sample') }}
+        </button>
+        <button id="batch-clear" type="button" class="rounded-md px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">{{ t('clear') }}</button>
+      </div>
+      <div class="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+        <button id="batch-start" type="button" class="rounded-md bg-teal-600 px-5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50" disabled>{{ t('batch_start') }}</button>
+      </div>
+    </div>
+
+    <!-- modes: visual cards drive the (hidden) #batch-mode select that batch.js reads -->
+    <fieldset class="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+      <legend class="sr-only">{{ t('mode') }}</legend>
+      <select id="batch-mode" class="hidden" aria-hidden="true" tabindex="-1">
+        {% for m in modes %}
+        <option value="{{ m }}" {% if not mode_availability[m] %}disabled{% endif %} {% if m == default_mode %}selected{% endif %}>{{ t('mode_' ~ m) }}{% if not mode_availability[m] %} — {{ t('needs_key') }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+        <div class="shrink-0 text-xs font-medium uppercase tracking-wide text-slate-500 sm:w-20 sm:pt-2 dark:text-slate-400" aria-hidden="true">{{ t('mode') }}</div>
+        <div class="grid flex-1 gap-2 sm:grid-cols-3">
+          {% for m in ['hybrid', 'rule_only', 'ai_only'] %}
+          {% set enabled = mode_availability[m] %}
+          <label data-mode-card="{{ m }}" title="{{ t('mode_disabled_tip') if not enabled else t('mode_' ~ m ~ '_desc') }}"
+                 class="relative flex rounded-lg border px-3 py-2 text-sm {{ 'cursor-pointer border-slate-300 hover:border-teal-400 dark:border-slate-700' if enabled else 'cursor-not-allowed border-dashed border-slate-300 opacity-50 dark:border-slate-700' }} has-[:checked]:border-teal-500 has-[:checked]:bg-teal-50 has-[:checked]:ring-1 has-[:checked]:ring-teal-500 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-teal-500/50 dark:has-[:checked]:bg-teal-500/10">
+            <input type="radio" name="batch-mode-card" value="{{ m }}" class="sr-only" {% if not enabled %}disabled{% endif %} {% if m == default_mode %}checked{% endif %}>
+            <span class="min-w-0">
+              <span class="block font-semibold">{{ t('mode_' ~ m) }}
+                {% if m == 'hybrid' %}<span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ t('mode_default') }}</span>{% endif %}
+              </span>
+              <span class="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{{ t('mode_' ~ m ~ '_desc') }}</span>
+              {% if not enabled %}<span class="mt-0.5 block text-[11px] font-medium text-amber-600 dark:text-amber-400">{{ t('mode_disabled_tip') }}</span>{% endif %}
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+    </fieldset>
+    <p id="batch-error" role="alert" class="mt-2 text-sm font-medium text-rose-600 empty:hidden dark:text-rose-400"></p>
+  </section>
+
+  <!-- ============================ queue -->
+  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <h2 class="text-sm font-semibold">{{ t('batch_queue') }}</h2>
+      <span id="batch-progress-text" class="text-xs text-slate-500 dark:text-slate-400"></span>
+      <div class="ml-auto flex items-center gap-2">
+        <a id="batch-download" href="#" class="rounded-md bg-teal-600 px-3 py-1 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 pointer-events-none opacity-40" aria-disabled="true">{{ t('batch_download_zip') }}</a>
+      </div>
+    </div>
+    <div class="h-1.5 bg-slate-100 dark:bg-slate-800"><div id="batch-bar" class="h-full bg-teal-500 transition-all" style="width:0%"></div></div>
+
+    <!-- summary strip -->
+    <dl id="batch-summary" aria-live="polite" class="grid grid-cols-2 gap-2 border-b border-slate-200 px-4 py-3 text-sm sm:grid-cols-3 lg:grid-cols-5 dark:border-slate-800">
+      <div class="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60" title="{{ t('batch_sum_files_tip') }}">
+        <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('batch_sum_files') }}</dt>
+        <dd id="batch-sum-files" class="font-semibold tabular-nums">0 / 0</dd>
+        <div class="mt-1 h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div id="batch-sum-bar" class="h-full rounded-full bg-teal-500 transition-all" style="width:0%"></div></div>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60" title="{{ t('batch_sum_coverage_tip') }}">
+        <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('batch_sum_coverage') }}</dt>
+        <dd id="batch-sum-coverage" class="font-semibold tabular-nums">—</dd>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60" title="{{ t('batch_sum_ai_tip') }}">
+        <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('batch_sum_ai') }}</dt>
+        <dd id="batch-sum-ai" class="font-semibold tabular-nums text-amber-600 dark:text-amber-400">0</dd>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60" title="{{ t('batch_sum_secrets_tip') }}">
+        <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('batch_sum_secrets') }}</dt>
+        <dd id="batch-sum-secrets" class="font-semibold tabular-nums text-sky-600 dark:text-sky-400">0</dd>
+      </div>
+      <div class="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60" title="{{ t('batch_sum_attention_tip') }}">
+        <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('batch_sum_attention') }}</dt>
+        <dd id="batch-sum-attention" class="font-semibold tabular-nums text-rose-600 dark:text-rose-400">0</dd>
+      </div>
+    </dl>
+
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead class="border-b border-slate-200 dark:border-slate-800">
+          <tr>
+            <th class="nm-th">{{ t('file') }}</th>
+            <th class="nm-th">{{ t('direction') }}</th>
+            <th class="nm-th">{{ t('status') }}</th>
+            <th class="nm-th">{{ t('coverage') }}</th>
+            <th class="nm-th">{{ t('provenance_lines') }}</th>
+            <th class="nm-th">{{ t('secret_stripped') }}</th>
+            <th class="nm-th"></th>
+          </tr>
+        </thead>
+        <tbody id="batch-rows" class="divide-y divide-slate-100 dark:divide-slate-800">
+          <tr id="batch-empty"><td colspan="7" class="p-8 text-center text-slate-400">{{ t('batch_empty') }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/batch.js?v={{ asset_v }}"></script>
+{% endblock %}

@@ -10,13 +10,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.deps import get_translator
-from app.main import app
-from app.web import NAV_MODULES
+from backend.config import Settings, get_settings
+from backend.deps import get_translator
+from backend.main import app
+from backend.web import NAV_MODULES
 
-JS = (Path(__file__).parent.parent / "app" / "static" / "js" / "convert.js").read_text(encoding="utf-8")
-BASE = (Path(__file__).parent.parent / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+JS = (Path(__file__).parent.parent / "frontend" / "static" / "js" / "convert.js").read_text(encoding="utf-8")
+SIDENAV = (Path(__file__).parent.parent / "frontend" / "templates" / "partials" / "sidenav.html").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ class TestSidebar:
             assert "aria-disabled" not in html.split('id="sidenav"')[1].split("</nav>")[0]
 
     def test_labels_wrap_instead_of_truncating(self):
-        nav = BASE[BASE.index('<nav id="sidenav"'):BASE.index("</nav>")]
+        nav = SIDENAV[SIDENAV.index('<nav id="sidenav"'):SIDENAV.index("</nav>")]
         assert "truncate" not in nav
         assert "break-words" in nav
         assert "xl:w-72" in nav
@@ -95,7 +95,7 @@ class TestSidebar:
 
 NODE = shutil.which("node")
 HARNESS = Path(__file__).parent / "js" / "convert_harness.js"
-CONVERT_JS = Path(__file__).parent.parent / "app" / "static" / "js" / "convert.js"
+CONVERT_JS = Path(__file__).parent.parent / "frontend" / "static" / "js" / "convert.js"
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js not installed")

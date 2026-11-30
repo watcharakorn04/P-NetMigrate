@@ -20,14 +20,14 @@ from __future__ import annotations
 
 import re
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.cisco_iosxe import (
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.cisco_iosxe import (
     ensure_port_channel_no_shutdown,
     guard_global_snooping_trust,
     inject_arp_inspection_trust,
 )
-from app.core.renderers.common import (
+from backend.core.renderers.common import (
     WARN_CISCO_PORT_CHANNEL_NO_SHUT,
     WARN_CISCO_SNOOPING_TRUST_GLOBAL,
     WARN_CISCO_SNOOPING_TRUST_RELOCATED,
@@ -37,10 +37,10 @@ from app.core.renderers.common import (
     WARN_SNMP_ACL_ADVANCED_REMAPPED,
     strip_unrequested_save,
 )
-from app.core.renderers.huawei_vrp import fix_bare_vrrp_preempt, guard_snmp_advanced_acl, strip_premature_quit
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.renderers.huawei_vrp import fix_bare_vrrp_preempt, guard_snmp_advanced_acl, strip_premature_quit
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, cmd, commands, has_cmd, h2c
 
 AI_ONLY = ConversionMode.AI_ONLY

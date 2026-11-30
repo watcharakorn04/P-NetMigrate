@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.ir import ConversionMode, Provenance, Vendor
-from app.core.secret_stripper import SanitizedResult, contains_secret, strip_secrets
-from app.main import app
+from backend.config import Settings, get_settings
+from backend.core.ir import ConversionMode, Provenance, Vendor
+from backend.core.secret_stripper import SanitizedResult, contains_secret, strip_secrets
+from backend.main import app
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

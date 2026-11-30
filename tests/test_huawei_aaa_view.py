@@ -6,10 +6,10 @@ Emitting a bare `aaa` on Cisco IOS gives `% Incomplete command.`, so the rule en
 
 from __future__ import annotations
 
-from app.core.ir import Provenance
-from app.core.rules.tier2_services import REASON_HUAWEI_AAA_VIEW
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
+from backend.core.ir import Provenance
+from backend.core.rules.tier2_services import REASON_HUAWEI_AAA_VIEW
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
 from tests.helpers import C, H, has_cmd, h2c
 
 

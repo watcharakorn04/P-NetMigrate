@@ -1,0 +1,11 @@
+  <script>
+    // Apply the saved theme before first paint (proposal §2.3.1 6.2) — no flash.
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem("netmigrate-theme"); } catch (e) {}
+      if (!theme) theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      if (theme === "dark") document.documentElement.classList.add("dark");
+      // Desktop sidebar mini rail (app.js, header toggle #nav-open) restored before first paint, so it never flashes open.
+      try { if (localStorage.getItem("nm_sidebar_collapsed") === "1") document.documentElement.classList.add("nm-sidebar-collapsed"); } catch (e) {}
+    })();
+  </script>

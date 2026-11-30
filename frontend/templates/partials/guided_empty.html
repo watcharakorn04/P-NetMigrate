@@ -1,0 +1,21 @@
+{#- Guided 3-step empty state. steps: list of (i18n key, svg path d). Imported with
+    {% from "partials/guided_empty.html" import guided_steps %}. -#}
+{% macro guided_steps(t, steps, footer_key=None) -%}
+<div data-guided-empty class="w-full max-w-md text-left">
+  <p class="text-center text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('guide_title') }}</p>
+  <ol class="mt-4 space-y-2.5">
+    {%- for key, icon in steps %}
+    <li data-guide-step="{{ loop.index }}" class="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-800/40">
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-teal-50 text-teal-600 ring-1 ring-inset ring-teal-600/20 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-400/20">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ icon }}"/></svg>
+      </span>
+      <span class="w-4 shrink-0 text-xs font-semibold tabular-nums text-slate-400 dark:text-slate-500">{{ loop.index }}</span>
+      <span class="min-w-0 text-sm text-slate-600 dark:text-slate-300">{{ t(key) }}</span>
+    </li>
+    {%- endfor %}
+  </ol>
+  {%- if footer_key %}
+  <p class="mt-4 text-center text-xs text-slate-400 dark:text-slate-500">{{ t(footer_key) }}</p>
+  {%- endif %}
+</div>
+{%- endmacro %}

@@ -17,16 +17,16 @@ import re
 
 import pytest
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.common import WARN_HSRP_TO_VRRP, WARN_SNMP_ACL_MISSING
-from app.core.renderers.huawei_vrp import close_views, guard_snmp_acl_refs
-from app.core.rules.base import auto_ai_eligible
-from app.core.rules.tier1_interface import REASON_TRACK_UNKNOWN, REASON_TRACK_UNUSED
-from app.core.rules.tier2_services import REASON_DAI_PER_VIEW
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.common import WARN_HSRP_TO_VRRP, WARN_SNMP_ACL_MISSING
+from backend.core.renderers.huawei_vrp import close_views, guard_snmp_acl_refs
+from backend.core.rules.base import auto_ai_eligible
+from backend.core.rules.tier1_interface import REASON_TRACK_UNKNOWN, REASON_TRACK_UNUSED
+from backend.core.rules.tier2_services import REASON_DAI_PER_VIEW
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, c2h, cmd, commands, has_cmd, h2c
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY

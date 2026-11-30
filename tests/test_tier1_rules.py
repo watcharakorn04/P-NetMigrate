@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from app.core.engine import ConversionResult, convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine, SyntaxCategory, Vendor
-from app.core.parsers import parse_config
-from app.core.renderers import render_config
+from backend.core.engine import ConversionResult, convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine, SyntaxCategory, Vendor
+from backend.core.parsers import parse_config
+from backend.core.renderers import render_config
 
 C = Vendor.CISCO_IOS_XE
 H = Vendor.HUAWEI_VRP

@@ -12,17 +12,17 @@ import logging
 import httpx
 import pytest
 
-from app.config import Settings
-from app.core.engine import (
+from backend.config import Settings
+from backend.core.engine import (
     AI_FAILURE_LABELS,
     NOTICE_AI_FAILED,
     NOTICE_AI_FAILED_REASON_PREFIX,
     convert,
     convert_selected,
 )
-from app.core.ir import ConversionMode, Provenance, Vendor
-from app.i18n import translate_message
-from app.services.ai_translator import (
+from backend.core.ir import ConversionMode, Provenance, Vendor
+from backend.i18n import translate_message
+from backend.services.ai_translator import (
     GEMINI_API_ROOT,
     AIError,
     AIItem,
@@ -387,7 +387,7 @@ class TestErrorDiagnostics:
         # Even a provider that echoes the key back must not get it into logs / notices.
         resp = google_error(400, "INVALID_ARGUMENT", f"API key not valid: {GEMINI_KEY}")
         t = Recorder(lambda r: resp).translator()
-        with caplog.at_level(logging.WARNING, logger="app.services.ai_translator"):
+        with caplog.at_level(logging.WARNING, logger="backend.services.ai_translator"):
             result = convert(MIXED, C, H, mode=HYBRID, translator=t)
         assert "status=400" in caplog.text and "reason=auth" in caplog.text
         assert "API key not valid" in caplog.text
@@ -403,7 +403,7 @@ class TestErrorDiagnostics:
                 {"field": "contents[0].parts[0]", "description": "Unsupported content"}]}],
         }})
         t = Recorder(lambda r: resp).translator()
-        with caplog.at_level(logging.WARNING, logger="app.services.ai_translator"):
+        with caplog.at_level(logging.WARNING, logger="backend.services.ai_translator"):
             with pytest.raises(AIError) as info:
                 t.translate_config("hostname R1\n", C, H)
         assert info.value.reason == "bad_request" and info.value.status == 400
@@ -513,8 +513,8 @@ class TestFallbackReasonInBanner:
     def test_api_convert_returns_reason_notice(self):
         from fastapi.testclient import TestClient
 
-        from app.deps import get_translator
-        from app.main import app
+        from backend.deps import get_translator
+        from backend.main import app
 
         t = Recorder(lambda r: google_error(401, "UNAUTHENTICATED", "Request had invalid credentials")).translator()
         app.dependency_overrides[get_translator] = lambda: t

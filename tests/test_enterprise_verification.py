@@ -20,10 +20,10 @@ import re
 
 import pytest
 
-from app.core.engine import convert, convert_selected
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.parsers import parse_config
-from app.core.renderers.common import (
+from backend.core.engine import convert, convert_selected
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.parsers import parse_config
+from backend.core.renderers.common import (
     WARN_CISCO_VRRP,
     WARN_ETH_TRUNK_MEMBER,
     WARN_HSRP_TO_VRRP,
@@ -32,9 +32,9 @@ from app.core.renderers.common import (
     WARN_VOICE_VLAN_HYBRID, WARN_VOICE_VLAN_HYBRID_PORT,
     WARN_VRRP_NO_VIRTUAL_IP,
 )
-from app.core.renderers.huawei_vrp import order_eth_trunk
-from app.core.rules.base import REASON_BAD_VALUE, auto_ai_eligible
-from app.core.rules.tier1_interface import (
+from backend.core.renderers.huawei_vrp import order_eth_trunk
+from backend.core.rules.base import REASON_BAD_VALUE, auto_ai_eligible
+from backend.core.rules.tier1_interface import (
     FEATURE_PAGP,
     REASON_CHANNEL_MODE_CONFLICT,
     REASON_CHANNEL_PROTOCOL,
@@ -43,11 +43,11 @@ from app.core.rules.tier1_interface import (
     REASON_TRACK_UNUSED,
     REASON_VRRP_PREEMPT,
 )
-from app.core.rules.tier1_vlan import REASON_STORM_FRACTION
-from app.core.rules.tier2_services import REASON_STP_ROOT_CONFLICT, REASON_STP_ROOT_NO_VLANS
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.rules.tier1_vlan import REASON_STORM_FRACTION
+from backend.core.rules.tier2_services import REASON_STP_ROOT_CONFLICT, REASON_STP_ROOT_NO_VLANS
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block, c2h, cmd, commands, h2c, has_cmd
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY

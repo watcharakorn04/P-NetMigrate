@@ -10,16 +10,16 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.cisco_iosxe import normalize_huawei_leaks
-from app.core.renderers.common import WARN_CISCO_SNMP_ENGINE_ID, WARN_SNMPV3_USER_MANUAL
-from app.core.rules.tier1_system import REASON_SNMP_SYS_INFO_VERSION
-from app.core.rules.tier2_services import REASON_SNMP_ACL_ADVANCED
-from app.core.rules.tier3_bgp_acl import REASON_ACL_BINDING_DROPPED
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.cisco_iosxe import normalize_huawei_leaks
+from backend.core.renderers.common import WARN_CISCO_SNMP_ENGINE_ID, WARN_SNMPV3_USER_MANUAL
+from backend.core.rules.tier1_system import REASON_SNMP_SYS_INFO_VERSION
+from backend.core.rules.tier2_services import REASON_SNMP_ACL_ADVANCED
+from backend.core.rules.tier3_bgp_acl import REASON_ACL_BINDING_DROPPED
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, cmd, commands, has_cmd, h2c
 
 CISCO_PROMPT = _system_prompt(H, C)

@@ -12,16 +12,16 @@
 
 from __future__ import annotations
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.parsers import parse_config
-from app.core.renderers.common import ADVISORY_DHCP_RELAY
-from app.core.renderers.huawei_vrp import order_lacp_static
-from app.core.rules.base import REASON_UNKNOWN_IF
-from app.core.rules.tier1_system import REASON_AAA_TACACS_GROUP
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.parsers import parse_config
+from backend.core.renderers.common import ADVISORY_DHCP_RELAY
+from backend.core.renderers.huawei_vrp import order_lacp_static
+from backend.core.rules.base import REASON_UNKNOWN_IF
+from backend.core.rules.tier1_system import REASON_AAA_TACACS_GROUP
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block, c2h, cmd, commands, comments_with, h2c, has_cmd
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY

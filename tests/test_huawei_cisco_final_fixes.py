@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.engine import convert, convert_selected
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.cisco_iosxe import normalize_huawei_leaks
-from app.services.ai_translator import _system_prompt
+from backend.core.engine import convert, convert_selected
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.cisco_iosxe import normalize_huawei_leaks
+from backend.services.ai_translator import _system_prompt
 from tests.helpers import C, H, block, cmd, commands, has_cmd, h2c
 
 AI_ONLY, HYBRID = ConversionMode.AI_ONLY, ConversionMode.HYBRID

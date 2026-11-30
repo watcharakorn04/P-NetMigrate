@@ -13,18 +13,18 @@
 
 from __future__ import annotations
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.cisco_iosxe import (
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.cisco_iosxe import (
     guard_empty_policy_map,
     hoist_nested_track,
     normalize_huawei_leaks,
     order_global_stp,
     strip_stray_global_exit,
 )
-from app.core.renderers.common import WARN_CISCO_EMPTY_POLICY_MAP
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.renderers.common import WARN_CISCO_EMPTY_POLICY_MAP
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, cmd, commands, has_cmd, h2c
 
 AI_ONLY = ConversionMode.AI_ONLY

@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% from "partials/guided_empty.html" import guided_steps %}
+{% block title %}{{ t('hw_title') }} · NetMigrate{% endblock %}
+
+{% block content %}
+{% set card_cls = 'rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900' %}
+{% set pill_cls = 'rounded-full px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 aria-pressed:bg-teal-600 aria-pressed:text-white aria-pressed:ring-teal-600 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800 dark:aria-pressed:bg-teal-500 dark:aria-pressed:text-slate-950 dark:aria-pressed:ring-teal-500' %}
+{% set vendor_badge = {'cisco_ios_xe': 'bg-sky-100 text-sky-800 ring-sky-200 dark:bg-sky-900/40 dark:text-sky-200 dark:ring-sky-800',
+                       'huawei_vrp': 'bg-rose-100 text-rose-800 ring-rose-200 dark:bg-rose-900/40 dark:text-rose-200 dark:ring-rose-800'} %}
+{% set kind_badge = {'router': 'bg-indigo-100 text-indigo-800 ring-indigo-200 dark:bg-indigo-900/40 dark:text-indigo-200 dark:ring-indigo-800',
+                     'switch': 'bg-emerald-100 text-emerald-800 ring-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-200 dark:ring-emerald-800'} %}
+{% set n_cisco = catalog|selectattr('vendor', 'equalto', 'cisco_ios_xe')|list|length %}
+{% set n_huawei = catalog|selectattr('vendor', 'equalto', 'huawei_vrp')|list|length %}
+{% set n_router = catalog|selectattr('kind', 'equalto', 'router')|list|length %}
+{% set n_switch = catalog|selectattr('kind', 'equalto', 'switch')|list|length %}
+<div class="mx-auto max-w-screen-2xl space-y-6">
+  <div>
+    <h1 class="nm-h1">{{ t('hw_title') }}</h1>
+    <p class="nm-sub">{{ t('hw_subtitle') }}</p>
+  </div>
+
+  <!-- summary strip: catalogue counts are static; mapped devices are filled from /api/devices -->
+  <dl id="hw-summary" aria-live="polite" class="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+    <div class="{{ card_cls }}" title="{{ t('hw_sum_models_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('hw_sum_models') }}</dt>
+      <dd id="hw-sum-models" class="mt-1 text-2xl font-semibold tabular-nums">{{ catalog|length }}</dd>
+    </div>
+    <div class="{{ card_cls }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('hw_sum_cisco') }}</dt>
+      <dd id="hw-sum-cisco" class="mt-1 text-2xl font-semibold tabular-nums text-sky-600 dark:text-sky-400">{{ n_cisco }}</dd>
+    </div>
+    <div class="{{ card_cls }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('hw_sum_huawei') }}</dt>
+      <dd id="hw-sum-huawei" class="mt-1 text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">{{ n_huawei }}</dd>
+    </div>
+    <div class="{{ card_cls }}" title="{{ t('hw_sum_mapped_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('hw_sum_mapped') }}</dt>
+      <dd id="hw-sum-mapped" class="mt-1 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">0</dd>
+    </div>
+  </dl>
+
+  <div class="grid gap-6 xl:grid-cols-5">
+    <section id="hw-form" data-preselect="{{ preselect or '' }}" data-preselect-device="{{ preselect_device or '' }}" class="nm-card min-w-0 scroll-mt-4 space-y-4 xl:col-span-2">
+      <div>
+        <span class="nm-label">{{ t('hw_config_source') }}</span>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-src" value="history" checked class="text-teal-600"> {{ t('dep_src_history') }}</label>
+          <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-src" value="text" class="text-teal-600"> {{ t('dep_src_text') }}</label>
+        </div>
+      </div>
+      <select id="hw-conversion" class="nm-input"><option value="">{{ t('dep_pick_conversion') }}</option></select>
+      <div id="hw-text-wrap" class="hidden space-y-2">
+        <select id="hw-vendor" class="nm-input"><option value="huawei_vrp">Huawei VRP</option><option value="cisco_ios_xe">Cisco IOS-XE</option></select>
+        <div class="flex items-center gap-2">
+          <button id="hw-sample" type="button" data-hw-sample title="{{ t('hw_sample_tip') }}"
+                  class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+            {{ t('hw_sample') }}
+          </button>
+          <span id="hw-sample-note" class="text-[11px] text-slate-500 empty:hidden dark:text-slate-400"></span>
+        </div>
+        <textarea id="hw-text" rows="10" spellcheck="false" class="nm-input nm-scroll font-mono text-[13px]" placeholder="{{ t('editor_placeholder') }}"></textarea>
+      </div>
+      <div>
+        <span class="nm-label">{{ t('hw_target') }}</span>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-tgt" value="device" checked class="text-teal-600"> {{ t('hw_from_inventory') }}</label>
+          <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-tgt" value="model" class="text-teal-600"> {{ t('hw_from_catalog') }}</label>
+        </div>
+      </div>
+      <select id="hw-device" class="nm-input"><option value="">{{ t('hw_pick_device') }}</option></select>
+      <select id="hw-model" class="nm-input hidden">
+        {% for m in catalog %}<option value="{{ m.key }}" data-vendor="{{ m.vendor }}">{{ m.display }} — {{ m.capacity }} {{ t('ports') }}</option>{% endfor %}
+      </select>
+      <p id="hw-error" role="alert" class="text-sm font-medium text-rose-600 dark:text-rose-400"></p>
+      <button id="hw-check" type="button" class="nm-btn-primary">{{ t('hw_check') }}</button>
+      <p class="rounded-md bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">{{ t('hw_rules_note') }}</p>
+    </section>
+
+    <section class="min-w-0 space-y-4 xl:col-span-3">
+      <div id="hw-empty" class="nm-card flex justify-center p-6 text-center text-sm text-slate-400 sm:p-10 dark:text-slate-500">
+        {{ guided_steps(t, [('guide_hw_1', 'M4 7h16M4 12h10M4 17h7'),
+                            ('guide_hw_2', 'M9 3h6v4H9zM5 7h14v14H5zM9 12h6M9 16h6'),
+                            ('guide_hw_3', 'M5 13l4 4L19 7')], 'hw_empty') }}
+      </div>
+      <div id="hw-result" class="hidden space-y-4">
+        <div id="hw-verdict" class="rounded-xl border p-4"></div>
+        <!-- pass / needs action / fail + port utilization (active · prepared · unused over model capacity) -->
+        <div class="nm-card space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-semibold">{{ t('hw_util') }}</span>
+            <span id="hw-status-badge" class="rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"></span>
+            <span id="hw-util-label" class="ml-auto font-mono text-sm tabular-nums"></span>
+          </div>
+          <div id="hw-util" role="img" class="flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div id="hw-util-active" class="h-full bg-emerald-500 transition-all dark:bg-emerald-400" style="width:0%"></div>
+            <div id="hw-util-prepared" class="h-full bg-amber-400 transition-all dark:bg-amber-500" style="width:0%"></div>
+            <div id="hw-util-unused" class="h-full bg-slate-400 transition-all dark:bg-slate-500" style="width:0%"></div>
+          </div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+            <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400"></span>{{ t('hw_state_active') }}</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-amber-400 dark:bg-amber-500"></span>{{ t('hw_state_prepared') }}</span>
+            <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-slate-400 dark:bg-slate-500"></span>{{ t('hw_state_unused') }}</span>
+            <span id="hw-util-over" class="font-medium text-rose-600 empty:hidden dark:text-rose-400"></span>
+          </div>
+        </div>
+        <div id="hw-breakdown" class="grid gap-3 sm:grid-cols-2">
+          <div class="{{ card_cls }}">
+            <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('hw_matched') }}</div>
+            <div id="hw-matched" class="mt-1 text-2xl font-semibold tabular-nums"></div>
+            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ t('hw_matched_tip') }}</div>
+          </div>
+          <div class="{{ card_cls }}">
+            <div class="text-xs text-slate-500 dark:text-slate-400">{{ t('hw_virtual') }}</div>
+            <div id="hw-virtual-count" class="mt-1 text-2xl font-semibold tabular-nums text-slate-500 dark:text-slate-400"></div>
+            <div id="hw-virtual" class="mt-1 flex flex-wrap gap-1"></div>
+            <div class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{{ t('hw_virtual_tip') }}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5" id="hw-stats"></div>
+        <div class="nm-card p-0">
+          <div class="flex items-center border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+            <h2 class="text-sm font-semibold">{{ t('hw_ports') }}</h2>
+            <span id="hw-ranges" class="ml-auto font-mono text-xs text-slate-500 dark:text-slate-400"></span>
+          </div>
+          <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>
+            <th class="nm-th">{{ t('hw_port') }}</th><th class="nm-th">{{ t('status') }}</th><th class="nm-th">{{ t('hw_exists') }}</th></tr></thead>
+            <tbody id="hw-ports" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody></table></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section id="hw-catalog" class="nm-card min-w-0 p-0">
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <h2 class="mr-auto text-sm font-semibold">{{ t('hw_catalog') }}</h2>
+      <label class="relative w-full min-w-0 sm:w-56">
+        <span class="sr-only">{{ t('hw_cat_search_label') }}</span>
+        <svg class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+        <input id="hw-catalog-search" type="search" data-hw-search autocomplete="off" placeholder="{{ t('hw_cat_search') }}"
+               class="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2 text-xs focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-950">
+      </label>
+      <div id="hw-filters" role="group" aria-label="{{ t('hw_filter_label') }}" class="flex flex-wrap gap-1.5">
+        <button type="button" data-hw-filter="all" aria-pressed="true" class="{{ pill_cls }}">{{ t('hw_filter_all') }} <span class="tabular-nums opacity-70">{{ catalog|length }}</span></button>
+        <button type="button" data-hw-filter="cisco_ios_xe" aria-pressed="false" class="{{ pill_cls }}">Cisco IOS-XE <span class="tabular-nums opacity-70">{{ n_cisco }}</span></button>
+        <button type="button" data-hw-filter="huawei_vrp" aria-pressed="false" class="{{ pill_cls }}">Huawei VRP <span class="tabular-nums opacity-70">{{ n_huawei }}</span></button>
+        <button type="button" data-hw-filter="router" aria-pressed="false" class="{{ pill_cls }}">{{ t('hw_kind_router') }} <span class="tabular-nums opacity-70">{{ n_router }}</span></button>
+        <button type="button" data-hw-filter="switch" aria-pressed="false" class="{{ pill_cls }}">{{ t('hw_kind_switch') }} <span class="tabular-nums opacity-70">{{ n_switch }}</span></button>
+      </div>
+    </div>
+    <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>
+      <th class="nm-th">{{ t('inv_model') }}</th><th class="nm-th">{{ t('vendor') }}</th><th class="nm-th">{{ t('hw_kind') }}</th><th class="nm-th">{{ t('ports') }}</th><th class="nm-th">{{ t('hw_ranges') }}</th><th class="nm-th text-right"><span class="sr-only">{{ t('hw_use_model') }}</span></th></tr></thead>
+      <tbody id="hw-catalog-rows" class="divide-y divide-slate-100 dark:divide-slate-800">
+        {% for m in catalog %}
+        <tr data-hw-row data-vendor="{{ m.vendor }}" data-kind="{{ m.kind }}" data-hw-key="{{ m.key }}" data-hw-display="{{ m.display }}"
+            data-search="{{ (m.display ~ ' ' ~ m.key ~ ' ' ~ ('cisco ios-xe' if m.vendor == 'cisco_ios_xe' else 'huawei vrp') ~ ' ' ~ m.kind ~ ' ' ~ t('hw_kind_' ~ m.kind) ~ ' ' ~ m.ranges|join(' '))|lower }}"
+            class="transition-colors">
+          <td class="nm-td font-medium">{{ m.display }}
+            <span data-hw-selected-badge class="ml-1.5 hidden whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-[10px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-700">✓ {{ t('hw_selected') }}</span></td>
+          <td class="nm-td"><span data-vendor-badge="{{ m.vendor }}" class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ vendor_badge[m.vendor] }}">{{ 'Cisco IOS-XE' if m.vendor == 'cisco_ios_xe' else 'Huawei VRP' }}</span></td>
+          <td class="nm-td"><span data-kind-badge="{{ m.kind }}" class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ kind_badge[m.kind] }}">{{ t('hw_kind_' ~ m.kind) }}</span></td>
+          <td class="nm-td tabular-nums">{{ m.capacity }}</td>
+          <td class="nm-td font-mono text-xs">{{ m.ranges|join(', ') }}</td>
+          <td class="nm-td text-right"><button type="button" data-hw-use-model="{{ m.key }}" title="{{ t('hw_use_model_tip') }}"
+              class="whitespace-nowrap rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 dark:border-slate-700 dark:bg-slate-900 dark:text-teal-300 dark:hover:bg-slate-800">{{ t('hw_use_model') }}</button></td>
+        </tr>
+        {% endfor %}
+      </tbody></table></div>
+    <p id="hw-catalog-empty" role="status" class="hidden px-4 py-6 text-center text-sm text-slate-400 dark:text-slate-500">{{ t('hw_cat_none') }}</p>
+    <p class="px-4 py-2 text-xs text-slate-500 dark:text-slate-400">{{ t('hw_catalog_note') }}</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/hardware.js?v={{ asset_v }}"></script>
+{% endblock %}

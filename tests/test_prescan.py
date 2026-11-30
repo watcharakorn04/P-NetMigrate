@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from app.core.ir import Vendor
-from app.core.prescan import PrescanReport, prescan_config
+from backend.core.ir import Vendor
+from backend.core.prescan import PrescanReport, prescan_config
 
 C = Vendor.CISCO_IOS_XE
 H = Vendor.HUAWEI_VRP

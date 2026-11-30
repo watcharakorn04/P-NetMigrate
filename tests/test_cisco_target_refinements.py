@@ -11,19 +11,19 @@
 
 from __future__ import annotations
 
-from app.core.engine import convert, convert_selected
-from app.core.ir import ConversionMode, Provenance
-from app.core.renderers.common import (
+from backend.core.engine import convert, convert_selected
+from backend.core.ir import ConversionMode, Provenance
+from backend.core.renderers.common import (
     WARN_CISCO_AAA_LIST_MISSING,
     WARN_CISCO_DTP_DEFAULT,
     WARN_CISCO_NO_SSH_SERVER_ENABLE,
     WARN_CISCO_PORT_NUMBERING,
     WARN_CISCO_TRUNK_ENCAP,
 )
-from app.core.rules.tier2_services import REASON_STELNET
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.rules.tier2_services import REASON_STELNET
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, c2h, comments_with, has_cmd, h2c
 
 AI_ONLY, HYBRID = ConversionMode.AI_ONLY, ConversionMode.HYBRID
