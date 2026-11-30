@@ -92,8 +92,8 @@ class TestHistoryMarkup:
             assert htmllib.escape(UI[key][lang], quote=True) in html or htmllib.escape(UI[key][lang], quote=False) in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.10"
-        assert "/static/js/history.js?v=0.6.10" in client.get("/history?lang=en").text
+        assert web.ASSET_VERSION == "0.6.11"
+        assert "/static/js/history.js?v=0.6.11" in client.get("/history?lang=en").text
 
 
 class TestHistoryScriptSource:

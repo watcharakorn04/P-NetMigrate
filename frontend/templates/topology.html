@@ -2,39 +2,98 @@
 {% block title %}{{ t('topo_title') }} · NetMigrate{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-7xl space-y-6">
+{% set card_cls = 'rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900' %}
+{% set btn_cls = 'inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800' %}
+{% set btn_xs_cls = 'inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800' %}
+<div class="mx-auto max-w-screen-2xl space-y-6">
   <div>
     <h1 class="nm-h1">{{ t('topo_title') }}</h1>
     <p class="nm-sub">{{ t('topo_subtitle') }}</p>
   </div>
 
-  <section class="nm-card">
-    <div class="flex flex-wrap items-center gap-3">
-      <label class="nm-btn cursor-pointer">
-        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"/></svg>
-        {{ t('topo_upload') }}
-        <input id="topo-files" type="file" multiple accept=".txt,.cfg,.zip" class="sr-only">
-      </label>
-      <button id="topo-samples" type="button" class="nm-btn">{{ t('topo_use_samples') }}</button>
-      <span id="topo-file-list" class="text-xs text-slate-500 dark:text-slate-400"></span>
-      <button id="topo-analyze" type="button" class="nm-btn-primary ml-auto" disabled>{{ t('topo_analyze') }}</button>
+  <!-- summary strip: filled by topology.js from the /api/topology/analyze result -->
+  <dl id="topo-summary" aria-live="polite" class="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+    <div class="{{ card_cls }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_sum_devices') }}</dt>
+      <dd id="topo-sum-devices" class="mt-1 text-2xl font-semibold tabular-nums">0</dd>
     </div>
-    <p id="topo-error" role="alert" class="mt-2 text-sm font-medium text-rose-600 dark:text-rose-400"></p>
+    <div class="{{ card_cls }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_sum_links') }}</dt>
+      <dd id="topo-sum-links" class="mt-1 text-2xl font-semibold tabular-nums text-teal-600 dark:text-teal-400">0</dd>
+    </div>
+    <div class="{{ card_cls }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_sum_vlans') }}</dt>
+      <dd id="topo-sum-vlans" class="mt-1 text-2xl font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">0</dd>
+    </div>
+    <div class="{{ card_cls }}" title="{{ t('topo_sum_findings_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_sum_findings') }}</dt>
+      <dd id="topo-sum-findings" class="mt-1 text-2xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">0</dd>
+    </div>
+  </dl>
+
+  <!-- upload: drag & drop zone + actions + queued file pills -->
+  <section id="topo-upload" class="{{ card_cls }}">
+    <label id="topo-dropzone" for="topo-files"
+           class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 transition hover:border-teal-400 hover:bg-teal-50/40 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-teal-500/5">
+      <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"/></svg>
+      <span class="font-medium text-slate-700 dark:text-slate-200">{{ t('topo_drop') }}</span>
+      <span class="text-xs">{{ t('topo_drop_hint') }}</span>
+      <input id="topo-files" type="file" multiple accept=".txt,.cfg,.zip" class="sr-only">
+    </label>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <label for="topo-files" class="{{ btn_cls }} cursor-pointer">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"/></svg>
+        {{ t('topo_upload') }}
+      </label>
+      <button id="topo-samples" type="button" data-topo-samples title="{{ t('topo_samples_tip') }}" class="{{ btn_cls }}">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+        {{ t('topo_use_samples') }}
+      </button>
+      <button id="topo-clear" type="button" disabled class="rounded-md px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800">{{ t('clear') }}</button>
+      <span id="topo-file-list" aria-live="polite" class="text-xs text-slate-500 dark:text-slate-400"></span>
+      <button id="topo-analyze" type="button" class="ml-auto rounded-md bg-teal-600 px-5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400" disabled>{{ t('topo_analyze') }}</button>
+    </div>
+
+    <div id="topo-queue-wrap" class="mt-3 hidden border-t border-slate-200 pt-3 dark:border-slate-800">
+      <div class="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('topo_queue_title') }}</div>
+      <ul id="topo-queue" aria-label="{{ t('topo_queue_title') }}" class="flex flex-wrap gap-2"></ul>
+      <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">{{ t('topo_queue_note') }}</p>
+    </div>
+    <p id="topo-error" role="alert" class="mt-2 text-sm font-medium text-rose-600 empty:hidden dark:text-rose-400"></p>
   </section>
+
+  <div id="topo-empty" class="nm-card p-10 text-center text-sm text-slate-400 dark:text-slate-500">{{ t('topo_empty') }}</div>
 
   <div id="topo-result" class="hidden space-y-6">
     <section class="grid gap-6 xl:grid-cols-5">
-      <div class="nm-card xl:col-span-3">
-        <h2 class="text-sm font-semibold">{{ t('topo_map') }}</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_map_hint') }}</p>
+      <div class="nm-card min-w-0 xl:col-span-3">
+        <div class="flex flex-wrap items-start gap-2">
+          <div class="mr-auto">
+            <h2 class="text-sm font-semibold">{{ t('topo_map') }}</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_map_hint') }}</p>
+          </div>
+          <div id="topo-export" class="flex flex-wrap gap-1.5">
+            <button id="topo-export-json" type="button" data-topo-export="json" title="{{ t('topo_export_json_tip') }}" class="{{ btn_xs_cls }}">
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg>
+              {{ t('topo_export_json') }}
+            </button>
+            <button id="topo-export-svg" type="button" data-topo-export="svg" title="{{ t('topo_export_svg_tip') }}" class="{{ btn_xs_cls }}">
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg>
+              {{ t('topo_export_svg') }}
+            </button>
+          </div>
+        </div>
         <div id="topo-map" class="mt-3 aspect-[4/3] w-full"></div>
         <div class="mt-2 flex flex-wrap gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-6 bg-teal-600"></span>{{ t('topo_link_l3') }}</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-6 bg-teal-600 dark:bg-teal-400"></span>{{ t('topo_link_l3') }}</span>
           <span class="inline-flex items-center gap-1.5"><span class="h-0 w-6 border-t-2 border-dashed border-indigo-500"></span>{{ t('topo_link_bgp') }}</span>
           <span class="inline-flex items-center gap-1.5"><span class="h-0 w-6 border-t-2 border-dotted border-slate-500"></span>{{ t('topo_link_desc') }}</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-3 w-4 rounded border-2 border-sky-600"></span>Cisco IOS-XE</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-3 w-4 rounded border-2 border-rose-500"></span>Huawei VRP</span>
         </div>
       </div>
-      <div class="nm-card xl:col-span-2">
+      <div class="nm-card min-w-0 xl:col-span-2">
         <div class="flex items-center gap-2">
           <h2 class="text-sm font-semibold">{{ t('topo_ai_title') }}</h2>
           <button id="topo-ai" type="button" class="nm-btn ml-auto px-2 py-1 text-xs" {% if not ai_available %}disabled title="{{ t('selective_need_key') }}"{% endif %}>{{ t('topo_ai_btn') }}</button>
@@ -50,16 +109,26 @@
       </div>
     </section>
 
-    <section id="topo-devices" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"></section>
+    <section id="topo-devices" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"></section>
+
+    <section class="nm-card min-w-0 p-0">
+      <div class="flex items-center border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+        <h2 class="text-sm font-semibold">{{ t('topo_links') }}</h2>
+        <span id="topo-links-count" class="ml-auto text-xs tabular-nums text-slate-500 dark:text-slate-400"></span>
+      </div>
+      <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>
+        <th class="nm-th">{{ t('topo_link_ends') }}</th><th class="nm-th">{{ t('topo_link_kind') }}</th><th class="nm-th">{{ t('topo_subnet') }}</th><th class="nm-th">{{ t('topo_link_protocols') }}</th></tr></thead>
+        <tbody id="topo-links" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody></table></div>
+    </section>
 
     <section class="grid gap-6 lg:grid-cols-2">
-      <div class="nm-card p-0">
+      <div class="nm-card min-w-0 p-0">
         <h2 class="border-b border-slate-200 px-4 py-3 text-sm font-semibold dark:border-slate-800">{{ t('topo_subnets') }}</h2>
         <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>
           <th class="nm-th">{{ t('topo_subnet') }}</th><th class="nm-th">{{ t('topo_members') }}</th></tr></thead>
           <tbody id="topo-subnets" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody></table></div>
       </div>
-      <div class="nm-card p-0">
+      <div class="nm-card min-w-0 p-0">
         <h2 class="border-b border-slate-200 px-4 py-3 text-sm font-semibold dark:border-slate-800">{{ t('topo_vlans') }}</h2>
         <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="border-b border-slate-200 dark:border-slate-800"><tr>
           <th class="nm-th">VLAN</th><th class="nm-th">{{ t('topo_devices') }}</th></tr></thead>
@@ -82,7 +151,7 @@
       </div>
       <div class="mt-4 grid gap-4 lg:grid-cols-2">
         {% for v, name in [('cisco_ios_xe', 'Cisco IOS-XE'), ('huawei_vrp', 'Huawei VRP')] %}
-        <div class="rounded-lg border border-slate-200 dark:border-slate-800">
+        <div class="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800">
           <div class="flex items-center border-b border-slate-200 px-3 py-2 dark:border-slate-800">
             <span class="text-sm font-semibold">{{ name }}</span>
             <button type="button" class="nm-btn ml-auto px-2 py-1 text-xs" data-adv-copy="{{ v }}">{{ t('copy') }}</button>

@@ -395,6 +395,55 @@ UI: dict[str, dict[str, str]] = {
         "en": "Loopback / Vlanif / Eth-Trunk never count toward the model's ports",
     },
     "hw_virtual_none": {"th": "ไม่มี", "en": "None"},
+    # ---- module 7 workspace upgrade: summary strip, dropzone + queue, export, badges
+    "topo_sum_devices": {"th": "อุปกรณ์ที่วิเคราะห์", "en": "Devices Analyzed"},
+    "topo_sum_links": {"th": "ลิงก์ที่ค้นพบ", "en": "Discovered Links"},
+    "topo_sum_vlans": {"th": "VLAN ที่ใช้งาน", "en": "Active VLANs"},
+    "topo_sum_findings": {"th": "ข้อสังเกตที่ต้องตรวจสอบ", "en": "Advisory Findings"},
+    "topo_sum_findings_tip": {
+        "th": "Trunk ที่กฎหาปลายสายไม่ได้ + ไฟล์ที่ระบุยี่ห้อไม่ได้ + ไฟล์ที่ถูกข้าม",
+        "en": "Unresolved trunks + files with no detectable vendor + skipped files",
+    },
+    "topo_drop": {"th": "ลากไฟล์ Config มาวางที่นี่ หรือคลิกเพื่อเลือก", "en": "Drag & drop config files here, or click to choose"},
+    "topo_drop_hint": {
+        "th": ".txt / .cfg หรือ .zip ที่รวมไฟล์เหล่านี้ — ใช้ Config หลายเครื่องของเครือข่ายเดียวกัน",
+        "en": ".txt / .cfg or a .zip of them — several configs of the same network",
+    },
+    "topo_samples_tip": {
+        "th": "เพิ่มไฟล์ตัวอย่าง Cisco และ Huawei (ค่าสมมติในแล็บ) เข้าคิว",
+        "en": "Queue the Cisco and Huawei sample configs (fictional lab values)",
+    },
+    "topo_queue_title": {"th": "ไฟล์ที่รอวิเคราะห์", "en": "Queued files"},
+    "topo_queue_note": {
+        "th": "ป้ายยี่ห้อเป็นการคาดเดาเบื้องต้นในเบราว์เซอร์ เซิร์ฟเวอร์จะตรวจยี่ห้ออีกครั้งและตัดข้อมูลลับออกก่อนวิเคราะห์",
+        "en": "The vendor badge is a quick in-browser preview; the server detects the vendor again and strips credentials before analysis",
+    },
+    "topo_queue_count": {"th": "{n} ไฟล์ในคิว", "en": "{n} file(s) queued"},
+    "topo_remove": {"th": "นำออก", "en": "Remove"},
+    "topo_vendor_zip": {"th": "ไฟล์ ZIP", "en": "ZIP archive"},
+    "topo_vendor_pending": {"th": "กำลังตรวจ…", "en": "Detecting…"},
+    "topo_vendor_unknown_short": {"th": "ไม่ทราบยี่ห้อ", "en": "Unknown vendor"},
+    "topo_ignored": {
+        "th": "ข้าม {n} ไฟล์ — รับเฉพาะ .txt, .cfg และ .zip",
+        "en": "{n} file(s) ignored — only .txt, .cfg and .zip are accepted",
+    },
+    "topo_empty": {
+        "th": "เพิ่ม Config ของเครือข่ายเดียวกันเข้าคิว แล้วกด วิเคราะห์ เพื่อดูผังเครือข่าย บทบาทอุปกรณ์ ลิงก์ และ VLAN",
+        "en": "Queue the configs of one network and click Analyze to see the map, device roles, links and VLANs",
+    },
+    "topo_export_json": {"th": "ส่งออก JSON", "en": "Export JSON"},
+    "topo_export_json_tip": {
+        "th": "ดาวน์โหลดโทโพโลยีและคำแนะนำทั้ง 3 ระดับเป็น JSON (ไม่มีข้อมูลลับ)",
+        "en": "Download the topology graph and 3-level advisory as JSON (credential-free)",
+    },
+    "topo_export_svg": {"th": "ดาวน์โหลด SVG", "en": "Download SVG"},
+    "topo_export_svg_tip": {"th": "ดาวน์โหลดผังเครือข่ายเป็นไฟล์ภาพ SVG", "en": "Download the network map as an SVG image"},
+    "topo_links": {"th": "ลิงก์ที่ค้นพบ", "en": "Discovered links"},
+    "topo_link_ends": {"th": "ปลายทางทั้งสองฝั่ง", "en": "Endpoints"},
+    "topo_link_kind": {"th": "ประเภท", "en": "Type"},
+    "topo_link_protocols": {"th": "โปรโตคอล", "en": "Protocols"},
+    "topo_vlan_multi": {"th": "หลายอุปกรณ์", "en": "Multi-device"},
+    "topo_vlan_single": {"th": "อุปกรณ์เดียว", "en": "Single device"},
 }
 
 
