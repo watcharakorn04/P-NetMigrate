@@ -47,7 +47,7 @@
       <!-- 1. source -->
       <div class="nm-card">
         <h2 class="text-sm font-semibold">1 · {{ t('dep_step_source') }}</h2>
-        <div class="mt-3 flex gap-4 text-sm">
+        <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <label class="inline-flex items-center gap-1.5"><input type="radio" name="dep-src" value="history" checked class="text-teal-600"> {{ t('dep_src_history') }}</label>
           <label class="inline-flex items-center gap-1.5"><input type="radio" name="dep-src" value="text" class="text-teal-600"> {{ t('dep_src_text') }}</label>
         </div>
@@ -112,13 +112,37 @@
         <p id="dep-error" role="alert" class="mt-3 text-sm font-medium text-rose-600 dark:text-rose-400"></p>
         <div class="mt-3"><button id="dep-run" type="button" class="nm-btn-primary">{{ t('dep_review_send') }}</button></div>
       </div>
+
+      <!-- selected source summary + pre-push safety rules: fills the left column under the active step so it
+           lines up with the sticky Live log; deploy.js fills the dd values and sets data-state = empty | ready -->
+      <div id="dep-src-card" data-state="empty" class="nm-card grid gap-4 sm:grid-cols-2">
+        <div class="min-w-0">
+          <h2 class="text-sm font-semibold">{{ t('dep_srcsum_title') }}</h2>
+          <p id="dep-srcsum-empty" class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ t('dep_srcsum_empty') }}</p>
+          <dl id="dep-srcsum" class="mt-2 hidden space-y-1.5 text-xs">
+            <div class="flex items-center gap-2"><dt class="text-slate-500 dark:text-slate-400">{{ t('dep_srcsum_source') }}</dt><dd id="dep-srcsum-source" class="ml-auto min-w-0 truncate font-medium"></dd></div>
+            <div class="flex items-center gap-2"><dt class="text-slate-500 dark:text-slate-400">{{ t('dep_srcsum_vendor') }}</dt><dd id="dep-srcsum-vendor" class="ml-auto font-medium"></dd></div>
+            <div class="flex items-center gap-2"><dt class="text-slate-500 dark:text-slate-400">{{ t('dep_srcsum_commands') }}</dt><dd id="dep-srcsum-commands" class="ml-auto font-medium tabular-nums text-emerald-700 dark:text-emerald-400">0</dd></div>
+            <div class="flex items-center gap-2"><dt class="text-slate-500 dark:text-slate-400">{{ t('dep_srcsum_removed') }}</dt><dd id="dep-srcsum-removed" class="ml-auto font-medium tabular-nums">0</dd></div>
+            <div class="flex items-center gap-2"><dt class="text-slate-500 dark:text-slate-400">{{ t('dep_srcsum_ai') }}</dt><dd id="dep-srcsum-ai" class="ml-auto font-medium tabular-nums text-amber-700 dark:text-amber-400">0</dd></div>
+          </dl>
+        </div>
+        <div class="min-w-0 border-t border-slate-200 pt-4 dark:border-slate-800 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+          <h2 class="text-sm font-semibold">🛡 {{ t('dep_guard_rules_title') }}</h2>
+          <ul id="dep-guard-rules" class="mt-2 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+            {% for n in [1, 2, 3, 4] %}
+            <li data-guard-rule="{{ n }}" class="flex gap-2"><span class="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true">✓</span><span>{{ t('dep_guard_rule_' ~ n) }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
     </section>
 
     <!-- live log -->
     <!-- items-start + sticky: the card keeps its own height (no empty gap under the console) and stays in view
          while the left column scrolls; top-20 clears the sticky 3.5rem header -->
     <section id="dep-log-card" class="nm-card flex min-w-0 flex-col p-0 xl:sticky xl:top-20 xl:col-span-2">
-      <div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
         <h2 class="whitespace-nowrap text-sm font-semibold">{{ t('dep_log') }}</h2>
         <span id="dep-status"></span>
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
@@ -135,6 +159,18 @@
           {% endfor %}
         </div>
       </div>
+      <!-- terminal status bar: state dot + text (deploy.js sets data-state = ready | live | running | done | failed) -->
+      <div id="dep-term-bar" data-state="ready" class="flex items-center gap-2 border-b border-slate-800 bg-slate-900 px-3 py-1.5 font-mono text-[11px] text-slate-400">
+        <span id="dep-term-dot" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true"></span>
+        <span id="dep-term-state" class="font-semibold text-slate-200">{{ t('dep_term_ready') }}</span>
+        <span class="text-slate-600" aria-hidden="true">·</span>
+        <span class="tabular-nums"><span id="dep-term-lines">0</span> {{ t('dep_term_lines') }}</span>
+        <button id="dep-log-save" type="button" disabled title="{{ t('dep_log_save_tip') }}"
+                class="ml-auto inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">
+          <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg>
+          {{ t('dep_log_save') }}
+        </button>
+      </div>
       <div id="dep-log" class="nm-scroll h-[360px] overflow-y-auto rounded-b-xl bg-slate-950 p-3 font-mono text-[12px] leading-5 text-slate-200 xl:h-[460px]">
         <div class="text-slate-500">{{ t('dep_log_empty') }}</div>
       </div>
@@ -142,7 +178,15 @@
   </div>
 
   <section class="nm-card p-0">
-    <h2 class="border-b border-slate-200 px-4 py-3 text-sm font-semibold dark:border-slate-800">{{ t('dep_history') }}</h2>
+    <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <h2 class="text-sm font-semibold">{{ t('dep_history') }}</h2>
+      <div id="dep-hist-filter" role="group" aria-label="{{ t('dep_hist_filter_label') }}" class="ml-auto inline-flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+        {% for key, label in [('all', 'dep_hist_filter_all'), ('simulation', 'dep_hist_filter_sim'), ('live', 'dep_hist_filter_live')] %}
+        <button type="button" data-hist-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}"
+                class="whitespace-nowrap rounded-md px-2.5 py-1 font-medium text-slate-500 hover:text-slate-800 aria-pressed:bg-white aria-pressed:text-teal-700 aria-pressed:shadow-sm dark:text-slate-400 dark:hover:text-slate-200 dark:aria-pressed:bg-slate-900 dark:aria-pressed:text-teal-300">{{ t(label) }}</button>
+        {% endfor %}
+      </div>
+    </div>
     <div class="overflow-x-auto"><table class="min-w-full text-sm">
       <thead class="border-b border-slate-200 dark:border-slate-800"><tr>
         <th class="nm-th">#</th><th class="nm-th">{{ t('date') }}</th><th class="nm-th">{{ t('dep_device') }}</th>

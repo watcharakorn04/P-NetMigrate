@@ -1,4 +1,5 @@
-// Shared shell behaviour: theme toggle, language links, live API health badge, mobile nav,
+// Shared shell behaviour: theme toggle, language links, live API health badge, collapsible sidebar
+// (mobile drawer / desktop mini rail, Ctrl+B / Cmd+B),
 // toast notifications (window.showToast) and the Ctrl+K / Cmd+K command palette.
 (function () {
   "use strict";
@@ -148,17 +149,89 @@
     });
   }
 
-  // ---- Mobile navigation drawer
+  // ---- Sidebar: slide-over drawer below lg (1024px), collapsible icon-only mini rail at lg and up.
+  // The header toggle (#nav-open) and Ctrl+B / Cmd+B pick the behaviour from the viewport width; the rail state
+  // lives in <html class="nm-sidebar-collapsed"> (restored before first paint by partials/theme_init.html) and in
+  // localStorage["nm_sidebar_collapsed"]. The sidebar's links are never modified (no count badges).
   var nav = document.getElementById("sidenav");
   var backdrop = document.getElementById("nav-backdrop");
-  function setNav(open) {
-    if (!nav) return;
-    nav.classList.toggle("-translate-x-full", !open);
-    backdrop.classList.toggle("hidden", !open);
-  }
   var openBtn = document.getElementById("nav-open");
-  if (openBtn) openBtn.addEventListener("click", function () { setNav(true); });
+  var root = document.documentElement;
+  var RAIL_KEY = "nm_sidebar_collapsed", RAIL_CLS = "nm-sidebar-collapsed";
+  var desktopMq = window.matchMedia ? window.matchMedia("(min-width: 1024px)") : null;
+  var navOpen = false;
+  function isDesktop() { return desktopMq ? desktopMq.matches : (window.innerWidth || 0) >= 1024; }
+  function isCollapsed() { return root.classList.contains(RAIL_CLS); }
+  function btnLabel(name, fallback) {
+    return (openBtn && openBtn.getAttribute("data-label-" + name)) || T["sidebar_" + name] || fallback;
+  }
+  function syncToggle() {
+    if (!openBtn) return;
+    var label, expanded;
+    if (isDesktop()) {
+      expanded = !isCollapsed();
+      label = expanded ? btnLabel("collapse", "Collapse sidebar") : btnLabel("expand", "Expand sidebar");
+    } else {
+      expanded = navOpen;
+      label = navOpen ? btnLabel("close", "Close menu") : btnLabel("open", "Open menu");
+    }
+    openBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    openBtn.setAttribute("aria-label", label);
+    openBtn.setAttribute("title", label + " (" + (isMac() ? "⌘B" : "Ctrl+B") + ")");
+  }
+  function isMac() {
+    var n = window.navigator || {};
+    return /Mac|iPhone|iPad/.test(n.platform || n.userAgent || "");
+  }
+  function setNav(open) {            // mobile slide-over drawer
+    if (!nav) return;
+    var wasOpen = navOpen;
+    navOpen = !!open;
+    nav.classList.toggle("-translate-x-full", !navOpen);
+    if (backdrop) backdrop.classList.toggle("hidden", !navOpen);
+    if (document.body) document.body.classList.toggle("overflow-hidden", navOpen);
+    syncToggle();
+    if (navOpen && !wasOpen) {
+      var first = nav.querySelector ? nav.querySelector("a") : null;
+      if (first && first.focus) first.focus();
+    } else if (!navOpen && wasOpen && openBtn && openBtn.focus && nav.contains && nav.contains(document.activeElement)) {
+      openBtn.focus();
+    }
+  }
+  function setCollapsed(collapsed) { // desktop mini rail, persisted
+    root.classList.toggle(RAIL_CLS, !!collapsed);
+    try { localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0"); } catch (e) {}
+    syncToggle();
+  }
+  function toggleSidebar() {
+    if (!nav) return;
+    if (isDesktop()) setCollapsed(!isCollapsed());
+    else setNav(!navOpen);
+  }
+  if (openBtn) openBtn.addEventListener("click", toggleSidebar);
   if (backdrop) backdrop.addEventListener("click", function () { setNav(false); });
+  if (nav) nav.addEventListener("click", function (e) {   // following a link closes the drawer
+    var t = e && e.target;
+    if (navOpen && t && t.closest && t.closest("a")) setNav(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) {
+      if (pal && !pal.classList.contains("hidden")) return;   // the command palette owns the keyboard while open
+      e.preventDefault();
+      toggleSidebar();
+    } else if (e.key === "Escape" && navOpen) {
+      e.preventDefault();
+      setNav(false);
+    }
+  });
+  function onViewportChange() { if (isDesktop() && navOpen) setNav(false); else syncToggle(); }
+  if (desktopMq) {
+    if (desktopMq.addEventListener) desktopMq.addEventListener("change", onViewportChange);
+    else if (desktopMq.addListener) desktopMq.addListener(onViewportChange);
+  }
+  syncToggle();
+  window.NMSidebar = { toggle: toggleSidebar, setOpen: setNav, setCollapsed: setCollapsed,
+                       isOpen: function () { return navOpen; }, isCollapsed: isCollapsed };
 
   // ---- Live API health badge (polls /api/health)
   var dot = document.getElementById("health-dot");

@@ -1,7 +1,8 @@
 // Runs the real frontend/static/js/app.js (+ hardware.js) against a stub DOM and prints one JSON report:
 // Ctrl+K / Cmd+K command palette (filter, ArrowUp/ArrowDown/Enter/Escape, theme, language), the
-// window.showToast helper, NM.copy toasts, /hardware?conversion=<id> pre-selection, and that the shell
-// never touches the sidebar (no count badges).
+// window.showToast helper, NM.copy toasts, /hardware?conversion=<id> pre-selection, the collapsible sidebar
+// (mobile slide-over drawer, desktop mini rail + localStorage, Ctrl+B / Cmd+B, viewport switch), and that the
+// shell never touches the sidebar's links (no count badges).
 // usage: node shell_harness.js <app.js> <hardware.js> [listed|missing]
 //   listed:  the pre-selected conversion is in /api/history (default)
 //   missing: it is older than the 50 listed records, so hardware.js adds its own option
@@ -67,6 +68,17 @@ items.push(themeItem, langItem);
 const openBtn = byId("cmdk-open"); openBtn.attrs["data-cmdk-open"] = "";
 const kbd = node("kbd"); kbd.attrs["data-cmdk-kbd"] = ""; kbd.textContent = "Ctrl K";
 const sidenav = byId("sidenav");
+sidenav.classList.add("-translate-x-full");
+const navBackdrop = byId("nav-backdrop"); navBackdrop.classList.add("hidden");
+const navBtn = byId("nav-open");
+Object.assign(navBtn.attrs, { "aria-expanded": "false", "aria-label": "Toggle sidebar", "data-label-open": "Open menu",
+  "data-label-close": "Close menu", "data-label-collapse": "Collapse sidebar", "data-label-expand": "Expand sidebar" });
+const firstNavLink = node("a"); firstNavLink.attrs.href = "/";
+sidenav.querySelector = (sel) => (sel === "a" ? firstNavLink : null);
+sidenav.contains = (n) => n === firstNavLink;
+// matchMedia("(min-width: 1024px)") stub: flip `mq.matches` + fire "change" to emulate resizing the window
+const mq = { media: "", matches: false, listeners: [], addEventListener(ev, fn) { if (ev === "change") this.listeners.push(fn); } };
+function setViewport(desktop) { mq.matches = desktop; mq.listeners.forEach((f) => f({ matches: desktop })); }
 const navLinks = NAV.map(([, href]) => { const a = node("a"); a.attrs["data-nav"] = href; a.attrs.href = href; return a; });
 
 // ---- hardware markup
@@ -100,6 +112,7 @@ const store = {};
 const assigned = [];
 const copied = [];
 global.window = { NM_LANG: "en", isSecureContext: true, navigator: { platform: "Win32" },
+  matchMedia: (q) => { mq.media = q; return mq; },
   NM_I18N: { toast_copied: "COPIED_TOAST", toast_theme_dark: "DARK_ON", toast_theme_light: "LIGHT_ON",
     toast_close: "DISMISS", copied: "Copied", request_failed: "FAIL", inv_model_none: "none" } };
 Object.defineProperty(global, "navigator", { configurable: true, writable: true,
@@ -126,7 +139,8 @@ global.FormData = class { append() {} };
 
 function key(k, mods = {}) {
   let prevented = false;
-  const ev = { type: "keydown", key: k, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: false, preventDefault() { prevented = true; } };
+  const ev = { type: "keydown", key: k, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt, shiftKey: !!mods.shift,
+    preventDefault() { prevented = true; } };
   (docListeners.keydown || []).forEach((f) => f(ev));
   return prevented;
 }
@@ -224,6 +238,66 @@ const r = { scenario };
     extra_option: sel.children.filter((o) => o.value === PRESELECT).map((o) => o.textContent),
     src: srcRadios.find((x) => x.checked).value, picker_hidden: sel.classList.contains("hidden"),
     text_hidden: byId("hw-text-wrap").classList.contains("hidden") };
+
+  // ---------------------------------------------------------------- collapsible sidebar
+  const sb = {};
+  const drawerOpen = () => !sidenav.classList.contains("-translate-x-full");
+  const backdropShown = () => !navBackdrop.classList.contains("hidden");
+  const rail = () => rootClasses.classList.contains("nm-sidebar-collapsed");
+  const btn = () => ({ expanded: navBtn.attrs["aria-expanded"], label: navBtn.attrs["aria-label"], title: navBtn.attrs.title });
+  sb.media_query = mq.media;
+  sb.api = typeof window.NMSidebar === "object" && typeof window.NMSidebar.toggle === "function";
+  // mobile (< lg): slide-over drawer with backdrop
+  sb.mobile_initial = { open: drawerOpen(), backdrop: backdropShown(), btn: btn() };
+  navBtn.click();
+  sb.mobile_after_click = { open: drawerOpen(), backdrop: backdropShown(), body_locked: document.body.classList.contains("overflow-hidden"),
+    rail: rail(), btn: btn(), focus_first_link: focused === firstNavLink };
+  navBackdrop.click();
+  sb.backdrop_closes = { open: drawerOpen(), backdrop: backdropShown(), body_locked: document.body.classList.contains("overflow-hidden"),
+    btn: btn(), focus_back_to_toggle: focused === navBtn };
+  navBtn.click(); const escPrevented = key("Escape");
+  sb.escape_closes = { open: drawerOpen(), backdrop: backdropShown(), prevented: escPrevented };
+  sb.escape_when_closed_ignored = !key("Escape");
+  navBtn.click();
+  sidenav.dispatchEvent({ type: "click", target: { closest: (sel) => (sel === "a" ? firstNavLink : null) } });
+  sb.link_click_closes = !drawerOpen() && !backdropShown();
+  navBtn.click();
+  sidenav.dispatchEvent({ type: "click", target: { closest: () => null } });
+  sb.non_link_click_keeps_open = drawerOpen();
+  navBtn.click();
+  sb.ctrl_b_prevented = key("b", { ctrl: true });
+  sb.ctrl_b_opens = drawerOpen();
+  key("B", { meta: true }); sb.cmd_b_closes = !drawerOpen();
+  sb.plain_b_ignored = !key("b") && !drawerOpen();
+  sb.ctrl_shift_b_ignored = !key("b", { ctrl: true, shift: true }) && !drawerOpen();
+  sb.ctrl_alt_b_ignored = !key("b", { ctrl: true, alt: true }) && !drawerOpen();
+  key("k", { ctrl: true }); const palPrevented = key("b", { ctrl: true });
+  sb.ctrl_b_ignored_while_palette_open = !palPrevented && !drawerOpen() && isOpen();
+  key("Escape");
+  navBtn.click(); key("k", { ctrl: true });
+  sb.palette_closes_drawer = !drawerOpen() && !backdropShown() && isOpen();
+  key("Escape");
+  sb.mobile_never_sets_rail = !rail() && !("nm_sidebar_collapsed" in store);
+  // switching to desktop while the drawer is open closes it
+  navBtn.click(); setViewport(true);
+  sb.resize_closes_drawer = !drawerOpen() && !backdropShown() && !document.body.classList.contains("overflow-hidden");
+  // desktop (>= lg): mini rail, persisted
+  sb.desktop_initial = { rail: rail(), btn: btn() };
+  navBtn.click();
+  sb.desktop_after_click = { rail: rail(), saved: store.nm_sidebar_collapsed, drawer_untouched: !drawerOpen() && !backdropShown(), btn: btn() };
+  navBtn.click();
+  sb.desktop_expand = { rail: rail(), saved: store.nm_sidebar_collapsed, btn: btn() };
+  sb.desktop_ctrl_b_prevented = key("b", { ctrl: true });
+  sb.desktop_ctrl_b = { rail: rail(), saved: store.nm_sidebar_collapsed };
+  key("B", { meta: true }); sb.desktop_cmd_b = { rail: rail(), saved: store.nm_sidebar_collapsed };
+  key("b", { ctrl: true });
+  sb.desktop_escape_keeps_rail = !key("Escape") && rail();
+  // back on mobile the drawer still opens at full width; the saved rail preference is kept for desktop
+  setViewport(false);
+  sb.mobile_btn_after_resize = btn();
+  navBtn.click(); sb.mobile_drawer_with_rail_saved = drawerOpen() && rail() && store.nm_sidebar_collapsed === "1";
+  navBackdrop.click();
+  r.sidebar_toggle = sb;
 
   // ---------------------------------------------------------------- sidebar stays clean
   r.sidebar = { children_added: JSON.stringify(sidenav.children.length) !== sidenavBefore,

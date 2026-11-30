@@ -63,6 +63,12 @@ UI: dict[str, dict[str, str]] = {
     "nav_m7": {"th": "วิเคราะห์โทโพโลยี", "en": "Topology Analysis"},
     "nav_m8": {"th": "ตรวจความเข้ากันได้ฮาร์ดแวร์", "en": "Hardware Compatibility"},
     "menu": {"th": "เมนู", "en": "Menu"},
+    # sidebar toggle (header button + Ctrl+B / Cmd+B): drawer below lg, mini rail at lg and up
+    "sidebar_toggle": {"th": "แสดง/ซ่อนแถบเมนู", "en": "Toggle sidebar"},
+    "sidebar_open": {"th": "เปิดเมนู", "en": "Open menu"},
+    "sidebar_close": {"th": "ปิดเมนู", "en": "Close menu"},
+    "sidebar_collapse": {"th": "ย่อแถบเมนู", "en": "Collapse sidebar"},
+    "sidebar_expand": {"th": "ขยายแถบเมนู", "en": "Expand sidebar"},
     # header controls
     "theme_toggle": {"th": "สลับธีมสว่าง/มืด", "en": "Toggle light/dark theme"},
     "lang_toggle": {"th": "เปลี่ยนภาษา", "en": "Change language"},
@@ -327,6 +333,50 @@ UI: dict[str, dict[str, str]] = {
     "dep_log_no_match": {"th": "ไม่มีบรรทัดที่ตรงกับตัวกรอง", "en": "No log lines match the filters"},
     "dep_log_levels": {"th": "กรองตามระดับ", "en": "Filter by level"},
     "dep_hist_conversion": {"th": "รายการแปลง", "en": "Conversion"},
+    # v0.6.14 Deployment polish: source summary / safety card, terminal bar, history filter
+    "dep_srcsum_title": {"th": "สรุปชุดคำสั่งที่เลือก", "en": "Selected source summary"},
+    "dep_srcsum_empty": {
+        "th": "ยังไม่ได้สร้างแผน เลือกรายการแปลงหรือวางคำสั่ง แล้วกด สร้างแผนคำสั่ง",
+        "en": "No plan yet. Pick a conversion or paste commands, then build the plan.",
+    },
+    "dep_srcsum_source": {"th": "แหล่งที่มา", "en": "Source"},
+    "dep_srcsum_vendor": {"th": "ผู้ผลิตปลายทาง", "en": "Target vendor"},
+    "dep_srcsum_commands": {"th": "คำสั่งที่จะส่ง", "en": "Commands to push"},
+    "dep_srcsum_removed": {"th": "บรรทัดที่ถูกกรองออก", "en": "Lines filtered out"},
+    "dep_srcsum_ai": {"th": "บรรทัด AI รอตรวจ", "en": "AI lines to review"},
+    "dep_guard_rules_title": {"th": "กฎความปลอดภัยก่อนส่งคำสั่ง", "en": "Pre-push safety rules"},
+    "dep_guard_rule_1": {
+        "th": "ส่งเฉพาะบรรทัด มาจากกฎ และ ระบบสร้างขึ้นเอง เท่านั้น",
+        "en": "Only rule-based and system-generated lines are pushed",
+    },
+    "dep_guard_rule_2": {
+        "th": "ตัดคอมเมนต์ บรรทัดจาก AI บรรทัดที่แปลงไม่ได้ และบรรทัดที่ไม่ต้องใช้ออกเสมอ",
+        "en": "Comments, AI, unconverted and not-needed lines are always removed",
+    },
+    "dep_guard_rule_3": {
+        "th": "ตัดรหัสผ่านและคำสั่งแบบโต้ตอบออก ข้อมูลล็อกอิน SSH เก็บในหน่วยความจำเท่านั้น",
+        "en": "Credentials and interactive commands are stripped; SSH logins stay in memory only",
+    },
+    "dep_guard_rule_4": {
+        "th": "ค่าเริ่มต้นคือโหมดจำลอง การส่งจริงต้องเป็นอุปกรณ์แล็บ EVE-NG และต้องยืนยันก่อน",
+        "en": "Simulation is the default; a live push needs an EVE-NG lab device and confirmation",
+    },
+    "dep_term_ready": {"th": "พร้อมจำลอง", "en": "simulation-ready"},
+    "dep_term_live": {"th": "พร้อมส่งจริง", "en": "live-armed"},
+    "dep_term_running": {"th": "กำลังทำงาน", "en": "running"},
+    "dep_term_done": {"th": "เสร็จสิ้น", "en": "finished"},
+    "dep_term_failed": {"th": "ล้มเหลว", "en": "failed"},
+    "dep_term_lines": {"th": "บรรทัด", "en": "lines"},
+    "dep_log_save": {"th": "ดาวน์โหลด .log", "en": "Download .log"},
+    "dep_log_save_tip": {
+        "th": "บันทึกบรรทัดทั้งหมดบนหน้าจอเป็นไฟล์ .log (ไม่มีข้อมูลล็อกอิน)",
+        "en": "Save every console line as a .log file (no credentials)",
+    },
+    "dep_hist_filter_label": {"th": "กรองประวัติตามโหมด", "en": "Filter history by mode"},
+    "dep_hist_filter_all": {"th": "ทั้งหมด", "en": "All"},
+    "dep_hist_filter_sim": {"th": "จำลอง", "en": "Simulation"},
+    "dep_hist_filter_live": {"th": "ส่งจริง", "en": "Live"},
+    "dep_hist_filter_empty": {"th": "ไม่มีประวัติในโหมดนี้", "en": "No deployments in this mode"},
     # Dashboard & Audit History (module 5) upgrade
     "history_reset": {"th": "ล้างตัวกรอง", "en": "Reset"},
     "history_reset_tip": {
@@ -337,6 +387,11 @@ UI: dict[str, dict[str, str]] = {
     "history_deploy_tip": {
         "th": "เปิดหน้าติดตั้งค่าคอนฟิกพร้อมเลือกรายการแปลงนี้ (ค่าเริ่มต้นเป็นโหมดจำลอง)",
         "en": "Open Configuration Deployment with this conversion selected (Simulation by default)",
+    },
+    "history_check_hw": {"th": "ตรวจฮาร์ดแวร์", "en": "Check HW"},
+    "history_check_hw_tip": {
+        "th": "เปิดหน้าตรวจความเข้ากันได้ของฮาร์ดแวร์พร้อมเลือกรายการแปลงนี้",
+        "en": "Open Hardware Compatibility with this conversion selected",
     },
     "dash_trend_total": {"th": "รวมในช่วงนี้", "en": "Total in period"},
     "dash_chart_error": {

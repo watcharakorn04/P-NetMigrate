@@ -37,7 +37,7 @@ global.window = { NM_LANG: "en", isSecureContext: true,
   NM_I18N: { dash_conversions_unit: "conversions", dash_trend_total: "Total in period", dir_c2h: "Cisco → Huawei",
     dir_h2c: "Huawei → Cisco", mode_hybrid: "Hybrid", mode_rule_only: "Rule Only", mode_ai_only: "AI Only",
     prov_RULE: "R", prov_AI: "A", prov_SYSTEM: "S", prov_UNCONVERTED: "U", prov_NOT_NEEDED: "N",
-    history_deploy: "Deploy", history_deploy_tip: "Deploy tip", view: "View", download_txt: "Download .txt",
+    history_deploy: "Deploy", history_deploy_tip: "Deploy tip", history_check_hw: "Check HW", history_check_hw_tip: "HW tip", view: "View", download_txt: "Download .txt",
     delete: "Delete", history_empty: "EMPTY", kind_single: "Single", kind_batch: "Batch" } };
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
@@ -49,13 +49,13 @@ global.document = {
 
 // 14-day trend with non-zero days at both even and odd positions (the old shadowed-variable bug threw here)
 const trend = Array.from({ length: 14 }, (_, i) => ({ day: "2026-11-" + String(17 + i).padStart(2, "0"), count: [0, 3, 5, 0, 2, 9, 1, 0, 0, 4, 7, 0, 6, 8][i] }));
-const dashboard = { conversions: 131, review_count: 12, avg_coverage: 87.4, secret_stripped: 5,
+const dashboard = { conversions: 5052, review_count: 12, avg_coverage: 87.4, secret_stripped: 1234567,
   lines: { RULE: 900, AI: 40, SYSTEM: 20, UNCONVERTED: 30, NOT_NEEDED: 10 },
   by_direction: { c2h: 100, h2c: 31 }, trend };
 const items = [
   { id: 3, created_at: "2026-11-30T08:00:00+00:00", hostname: "sw1", filename: "sw1.cfg", kind: "single", direction: "c2h", effective_mode: "hybrid", coverage_percent: 95.0, count_rule: 10 },
   { id: 2, created_at: "2026-11-29T08:00:00+00:00", hostname: "r1", filename: null, kind: "batch", direction: "h2c", effective_mode: "rule_only", coverage_percent: 75.5, count_rule: 5, count_unconverted: 2 },
-  { id: 1, created_at: "2026-11-28T08:00:00+00:00", hostname: null, filename: "x.txt", kind: "single", direction: "c2h", effective_mode: "ai_only", coverage_percent: 40, count_ai: 8 },
+  { id: 1, created_at: "2026-11-28T08:00:00+00:00", hostname: null, filename: "core-distribution-switch-building-a-floor-3-rack-12-backup-2026.cfg", kind: "single", direction: "c2h", effective_mode: "ai_only", coverage_percent: 40, count_ai: 8 },
 ];
 const calls = [];
 const json = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
@@ -85,6 +85,9 @@ eval(histSrc);
   r.trend_tooltips = bars.map((g) => g.children.find((c) => c.tagName === "title").textContent);
   r.trend_max_label = bars.flatMap((g) => g.children.filter((c) => c.tagName === "text" && c.className.includes("font-medium"))).map((t) => t.textContent);
   r.trend_total = byId("d-trend-total").textContent;
+  r.grid = svgEl ? svgEl.children.filter((c) => c.tagName === "line").map((l) => ({ f: l.attrs["data-grid"], dash: l.attrs["stroke-dasharray"] || null })) : [];
+  r.bar_path = (bars.find((g) => g.children.some((c) => c.tagName === "path")) || { children: [] }).children.find((c) => c.tagName === "path").attrs.d;
+  r.count_text = byId("h-count").textContent;
   const shareBar = byId("d-share").children[0];
   r.share_segments = shareBar.children.map((s) => ({ key: s.getAttribute("data-segment"), width: s.style.width, title: s.title }));
   r.share_legend = byId("d-share").children[1].children.map((li) => li.textContent);
@@ -97,7 +100,10 @@ eval(histSrc);
     const cov = all.find((n) => n.attrs["data-coverage"]);
     return { id: tr.getAttribute("data-id"), mode: mode && { key: mode.attrs["data-mode"], text: mode.textContent, cls: mode.className },
       coverage: cov && { level: cov.attrs["data-coverage"], cls: cov.className, text: cov.textContent },
-      links: all.filter((n) => n.tagName === "a").map((a) => ({ text: a.textContent, href: a.href, action: a.attrs["data-action"] || null })) };
+      links: all.filter((n) => n.tagName === "a").map((a) => ({ text: a.textContent, href: a.href, title: a.title, action: a.attrs["data-action"] || null })),
+      name: (() => { const td = all.find((n) => n.attrs["data-col"] === "name"); return td && { cls: td.className,
+        lines: td.children.map((c) => ({ text: c.textContent, title: c.title, cls: c.className })) }; })(),
+      prov_cls: (all.find((n) => n.className.includes("gap-1") && n.className.includes("flex-")) || {}).className || "" };
   });
 
   byId("h-q").value = "sw1"; byId("h-direction").value = "c2h"; byId("h-mode").value = "hybrid"; byId("h-kind").value = "batch";

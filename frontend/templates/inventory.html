@@ -64,7 +64,7 @@
           <select id="inv-status" class="nm-input">{% for s in statuses %}<option value="{{ s }}">{{ t('dev_status_' ~ s) }}</option>{% endfor %}</select></label>
         <p class="rounded-md bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">{{ t('inv_no_credentials') }}</p>
         <p id="inv-error" role="alert" class="text-sm font-medium text-rose-600 dark:text-rose-400"></p>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <button type="submit" id="inv-save" class="nm-btn-primary">{{ t('save') }}</button>
           <button type="button" id="inv-clear" class="rounded-md px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">{{ t('clear') }}</button>
           <button type="button" id="inv-cancel" class="nm-btn hidden">{{ t('cancel') }}</button>
@@ -82,7 +82,7 @@
         <label><span class="nm-label">{{ t('inv_location') }}</span><input id="inv-f-location" class="nm-input w-36"></label>
         <label><span class="nm-label">{{ t('status') }}</span>
           <select id="inv-f-status" class="nm-input"><option value="">{{ t('inv_f_status_all') }}</option>{% for s in statuses %}<option value="{{ s }}">{{ t('dev_status_' ~ s) }}</option>{% endfor %}</select></label>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <button type="button" id="inv-reset" data-inv-reset title="{{ t('inv_reset_tip') }}" class="nm-btn">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0012 2.5M18.5 9a7 7 0 00-12-2.5"/></svg>
             {{ t('inv_reset') }}</button>

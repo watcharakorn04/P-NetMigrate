@@ -51,6 +51,7 @@ function radios(name, values) {
 }
 const srcRadios = radios("dep-src", ["history", "text"]);
 const modeRadios = radios("dep-mode", ["simulation", "live"]);
+const histFilters = ["all", "simulation", "live"].map((k) => { const b = node("button"); b.setAttribute("data-hist-filter", k); b.setAttribute("aria-pressed", k === "all" ? "true" : "false"); return b; });
 const levelBoxes = ["INFO", "SUCCESS", "WARNING", "ERROR", "COMMAND"].map((lv) => { const c = node("input"); c.setAttribute("data-level", lv); c.checked = true; return c; });
 function choose(list, value) { list.forEach((r) => { r.checked = r.value === value; }); list.find((r) => r.checked).dispatchEvent({ type: "change" }); }
 
@@ -60,7 +61,9 @@ global.window = { NM_LANG: "en", isSecureContext: true,
   NM_I18N: { dep_device_none: "NONE", dep_mode_sim: "Simulation", dep_mode_live: "Live push", dep_commands: "commands",
     dep_log_empty: "EMPTY", dep_log_no_match: "NO_MATCH", dep_history_empty: "NO_HISTORY", download_log: "Log",
     dep_hist_conversion: "Conversion", status_success: "Success", status_failed: "Failed", status_running: "Running",
-    dep_reason_comment: "Comment", dep_reason_terminator: "Mode/save", copied: "Copied" } };
+    dep_reason_comment: "Comment", dep_reason_terminator: "Mode/save", copied: "Copied", dep_src_text: "Paste commands",
+    dep_term_ready: "simulation-ready", dep_term_live: "live-armed", dep_term_running: "running", dep_term_done: "finished",
+    dep_term_failed: "failed", dep_hist_filter_empty: "NO_MODE_MATCH" } };
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
 global.document = {
@@ -73,6 +76,7 @@ global.document = {
     if (sel === 'input[name="dep-src"]') return srcRadios;
     if (sel === 'input[name="dep-mode"]') return modeRadios;
     if (sel === "[data-level]") return levelBoxes;
+    if (sel === "[data-hist-filter]") return histFilters;
     return [];
   },
 };
@@ -137,7 +141,15 @@ const historyRows = () => byId("dep-history").children.map((tr) => {
 const logText = () => byId("dep-log").children.map((c) => c.textContent);
 
 eval(appSrc);
+const downloads = [];
+window.NM.download = (name, text) => downloads.push({ name, text });
 eval(depSrc);
+const srcSummary = () => ({ state: byId("dep-src-card").getAttribute("data-state"),
+  empty_hidden: byId("dep-srcsum-empty").classList.contains("hidden"), list_hidden: byId("dep-srcsum").classList.contains("hidden"),
+  source: byId("dep-srcsum-source").textContent, vendor: byId("dep-srcsum-vendor").textContent,
+  commands: byId("dep-srcsum-commands").textContent, removed: byId("dep-srcsum-removed").textContent, ai: byId("dep-srcsum-ai").textContent });
+const term = () => ({ state: byId("dep-term-bar").getAttribute("data-state"), text: byId("dep-term-state").textContent,
+  lines: byId("dep-term-lines").textContent, dot: byId("dep-term-dot").className, save_disabled: byId("dep-log-save").disabled });
 
 (async () => {
   const r = {};
@@ -146,6 +158,10 @@ eval(depSrc);
   r.initial_step = stepState();
   r.initial_history = historyRows();
   r.initial_log = logText();
+  r.initial_src_summary = srcSummary();
+  r.initial_term = term();
+  byId("dep-log-save").click();
+  r.downloads_when_empty = downloads.length;
 
   choose(srcRadios, "text");
   r.text_panel_visible = !byId("dep-src-text").classList.contains("hidden");
@@ -158,11 +174,13 @@ eval(depSrc);
   r.review_visible = !byId("dep-review").classList.contains("hidden");
   r.commands = byId("dep-commands").value.split("\n");
   r.removed_count = byId("dep-removed-count").textContent;
+  r.after_plan_src_summary = srcSummary();
 
   // huawei sample follows the vendor select
   byId("dep-vendor").value = "huawei_vrp";
   byId("dep-vendor").dispatchEvent({ type: "change" });
   r.after_vendor_change_step = stepState().current;
+  r.after_vendor_change_src_state = srcSummary().state;
   byId("dep-sample").click();
   r.huawei_sample_first = byId("dep-text").value.split("\n").slice(0, 3);
   await tick();
@@ -184,6 +202,7 @@ eval(depSrc);
   const run = calls.find((c) => c.url === "/api/deploy/run");
   r.run_body = run && run.body;
   r.sse_url = sources[0] && sources[0].url;
+  r.running_term = term();
   const es = sources[0];
   [["INFO", "Simulation started"], ["COMMAND", "vlan 10"], ["WARNING", "Lab only"], ["SUCCESS", "Done"]].forEach(([level, message], i) =>
     es.emit("log", { seq: i, ts: "2026-11-30T09:00:0" + i + "+00:00", level, message }));
@@ -195,6 +214,18 @@ eval(depSrc);
   r.after_run_history_len = byId("dep-history").children.length;
   r.log_download = byId("dep-log-dl").href;
   r.status_chip = byId("dep-status").textContent;
+  r.done_term = term();
+  byId("dep-log-save").click();
+  r.download = downloads[0] || null;
+
+  // history mode filter
+  const pick = (k) => { histFilters.find((b) => b.getAttribute("data-hist-filter") === k).click(); return {
+    modes: byId("dep-history").children.map((tr) => tr.getAttribute("data-mode") || null),
+    text: byId("dep-history").children.map((tr) => tr.textContent),
+    pressed: histFilters.map((b) => b.getAttribute("aria-pressed")) }; };
+  r.filter_live = pick("live");
+  r.filter_sim = pick("simulation");
+  r.filter_all = pick("all");
 
   // filters + copy only the shown lines
   levelBoxes.find((c) => c.getAttribute("data-level") === "COMMAND").checked = false;
@@ -213,5 +244,16 @@ eval(depSrc);
   byId("dep-log-q").value = "";
   byId("dep-log-clear").click();
   r.cleared_log = logText();
+  r.cleared_term = term();
+
+  // a reload while "Live" is selected and no live deployment remains -> filter-empty message
+  histFilters[2].click();
+  deployments.splice(0, deployments.length, ...deployments.filter((d) => d.mode !== "live"));
+  byId("dep-confirm-ok").click();
+  await tick();
+  sources[1].emit("done", { status: "failed", deployment_id: 4 });
+  await tick();
+  r.filter_live_none = byId("dep-history").children.map((tr) => tr.textContent);
+  r.failed_term = term();
   console.log(JSON.stringify(r));
 })();

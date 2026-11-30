@@ -92,8 +92,8 @@ class TestHistoryMarkup:
             assert htmllib.escape(UI[key][lang], quote=True) in html or htmllib.escape(UI[key][lang], quote=False) in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.13"
-        assert "/static/js/history.js?v=0.6.13" in client.get("/history?lang=en").text
+        assert web.ASSET_VERSION == "0.6.15"
+        assert "/static/js/history.js?v=0.6.15" in client.get("/history?lang=en").text
 
 
 class TestHistoryScriptSource:
@@ -157,7 +157,7 @@ class TestHistoryScriptBehaviour:
     """Runs the real app.js + history.js in tests/js/history_harness.js."""
 
     def test_tiles_and_chart_state(self, report):
-        assert report["tiles"] == ["131", "12", "87.4%", "5"]
+        assert report["tiles"] == ["5,052", "12", "87.4%", "1,234,567"]
         assert report["charts_state"] == "ready" and report["error_hidden"] is True
 
     def test_trend_chart_renders_every_day(self, report):
@@ -198,7 +198,7 @@ class TestHistoryScriptBehaviour:
     def test_quick_deploy_action(self, report):
         for row in report["rows"]:
             links = row["links"]
-            assert [l["text"] for l in links] == ["View", "Deploy", "Download .txt"]
+            assert [l["text"] for l in links] == ["View", "Deploy", "Check HW", "Download .txt"]
             dep = links[1]
             assert dep["action"] == "deploy" and dep["href"] == f"/deploy?conversion={row['id']}"
 

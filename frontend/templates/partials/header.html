@@ -1,24 +1,30 @@
   <!-- Top bar -->
   <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-    <div class="flex h-14 items-center gap-3 px-4">
-      <button id="nav-open" type="button" class="rounded-md p-2 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800" aria-label="{{ t('menu') }}">
-        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    <div class="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4">
+      <!-- Sidebar toggle (Ctrl+B / Cmd+B): slide-over drawer below lg, icon-only mini rail at lg and up (app.js) -->
+      <button id="nav-open" type="button" data-sidebar-toggle aria-controls="sidenav" aria-expanded="false"
+              title="{{ t('sidebar_toggle') }} (Ctrl+B)" aria-label="{{ t('sidebar_toggle') }}"
+              data-label-open="{{ t('sidebar_open') }}" data-label-close="{{ t('sidebar_close') }}"
+              data-label-collapse="{{ t('sidebar_collapse') }}" data-label-expand="{{ t('sidebar_expand') }}"
+              class="-ml-1 shrink-0 rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+        <svg class="h-5 w-5 lg:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <svg class="hidden h-5 w-5 lg:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M9 4v16"/></svg>
       </button>
-      <a href="/" class="flex items-center gap-2">
-        <span class="grid h-8 w-8 place-items-center rounded-lg bg-teal-600 text-white">
+      <a href="/" class="flex min-w-0 items-center gap-2">
+        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-teal-600 text-white">
           <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h10l-3-3M17 17H7l3 3"/></svg>
         </span>
-        <span class="leading-tight">
-          <span class="block text-sm font-semibold">{{ t('app_name') }}</span>
+        <span class="min-w-0 leading-tight">
+          <span class="block truncate text-sm font-semibold">{{ t('app_name') }}</span>
           <span class="hidden text-xs text-slate-500 sm:block dark:text-slate-400">{{ t('app_tagline') }}</span>
         </span>
       </a>
 
-      <div class="ml-auto flex items-center gap-2">
+      <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
         <!-- Command palette trigger (Ctrl+K / Cmd+K) -->
         <button id="cmdk-open" type="button" data-cmdk-open title="{{ t('cmdk_open') }} (Ctrl+K)" aria-label="{{ t('cmdk_open') }}" aria-haspopup="dialog" aria-controls="cmdk"
-                class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+                class="inline-flex items-center gap-2 rounded-md border border-slate-200 p-1.5 text-xs text-slate-500 sm:rounded-full sm:px-2.5 sm:py-1 hover:bg-slate-100 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+          <svg class="h-4 w-4 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
           <span class="hidden md:inline">{{ t('cmdk_open') }}</span>
           <kbd data-cmdk-kbd class="hidden rounded border border-slate-200 bg-slate-50 px-1 font-sans text-[10px] font-semibold text-slate-500 sm:inline dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">Ctrl K</kbd>
         </button>

@@ -37,4 +37,15 @@
     .nm-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
     .nm-scroll::-webkit-scrollbar-thumb { background: rgb(148 163 184 / .45); border-radius: 9999px; }
     textarea { tab-size: 4; }
+    /* Desktop mini rail (lg and up): the root element class .nm-sidebar-collapsed shrinks #sidenav from w-64 / xl:w-72 to
+       w-16 and keeps only the centred icons; each link keeps its native title tooltip. Below lg the drawer is
+       always full width, whatever the saved preference. */
+    @media (min-width: 1024px) {
+      html.nm-sidebar-collapsed #sidenav { width: 4rem; }
+      html.nm-sidebar-collapsed #sidenav ul { padding-left: 0.5rem; padding-right: 0.5rem; }
+      html.nm-sidebar-collapsed #sidenav .nm-nav-link { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
+      html.nm-sidebar-collapsed #sidenav .nm-nav-num,
+      html.nm-sidebar-collapsed #sidenav .nm-nav-label { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { #sidenav { transition: none; } }
   </style>

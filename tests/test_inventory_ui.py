@@ -122,8 +122,8 @@ class TestInventoryMarkup:
             assert snippet in js, snippet
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.13"
-        assert "/static/js/inventory.js?v=0.6.13" in client.get("/inventory?lang=en").text
+        assert web.ASSET_VERSION == "0.6.15"
+        assert "/static/js/inventory.js?v=0.6.15" in client.get("/inventory?lang=en").text
 
 
 class TestI18n:

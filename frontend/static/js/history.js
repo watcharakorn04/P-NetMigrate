@@ -16,6 +16,8 @@
   var MODE_FALLBACK = "bg-slate-200 text-slate-700 ring-slate-500/20 dark:bg-slate-700/60 dark:text-slate-300";
 
   function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
+  // thousand separators (5052 -> "5,052"); en-US grouping is used for both TH and EN so digits stay Arabic
+  function fmtNum(v) { var n = Number(v); return v === null || v === undefined || v === "" || !isFinite(n) ? "—" : n.toLocaleString("en-US"); }
 
   // >= 90 emerald, 70–89 amber, < 70 rose
   function coverageClass(p) {
@@ -44,27 +46,29 @@
     var innerW = W - pad.l - pad.r, innerH = H - pad.t - pad.b, step = innerW / data.length, bw = Math.max(4, step - 6);
     [0, 0.5, 1].forEach(function (f) {
       var y = pad.t + innerH * (1 - f);
-      s.appendChild(svg("line", { x1: pad.l, x2: W - pad.r, y1: y, y2: y, class: "stroke-slate-200 dark:stroke-slate-800", "stroke-width": 1 }));
+      var gl = { x1: pad.l, x2: W - pad.r, y1: y, y2: y, class: "stroke-slate-200 dark:stroke-slate-800", "stroke-width": 1, "data-grid": f };
+      if (f > 0) gl["stroke-dasharray"] = "3 4";      // subtle dashed gridlines; the baseline stays solid
+      s.appendChild(svg("line", gl));
       var lab = svg("text", { x: pad.l - 6, y: y + 3, "text-anchor": "end", class: "fill-slate-400 text-[10px]" });
-      lab.textContent = Math.round(max * f); s.appendChild(lab);
+      lab.textContent = fmtNum(Math.round(max * f)); s.appendChild(lab);
     });
     var maxIdx = data.reduce(function (bi, p, i) { return p.count > data[bi].count ? i : bi; }, 0);
     data.forEach(function (p, i) {
       var h = innerH * p.count / max, x = pad.l + i * step + (step - bw) / 2, y = pad.t + innerH - h;
       var g = svg("g", { "data-bar": p.day, "data-count": p.count });
       var hit = svg("rect", { x: pad.l + i * step, y: pad.t, width: step, height: innerH, fill: "transparent" });
-      var r = Math.min(4, bw / 2, h), base = pad.t + innerH;
+      var r = Math.min(5, bw / 2, h), base = pad.t + innerH;
       if (h > 0) {
         // rounded data-end at the top, square at the baseline
         var path = "M" + x + "," + base + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y +
                    "H" + (x + bw - r) + "Q" + (x + bw) + "," + y + " " + (x + bw) + "," + (y + r) + "V" + base + "Z";
         g.appendChild(svg("path", { d: path, class: "fill-teal-600 dark:fill-teal-400" }));
       }
-      var tip = svg("title", {}); tip.textContent = p.day + ": " + p.count + " " + T.dash_conversions_unit; g.appendChild(tip);
+      var tip = svg("title", {}); tip.textContent = p.day + ": " + fmtNum(p.count) + " " + T.dash_conversions_unit; g.appendChild(tip);
       g.appendChild(hit);
       if (i === maxIdx && p.count > 0) {
         var lab = svg("text", { x: x + bw / 2, y: y - 3, "text-anchor": "middle", class: "fill-slate-600 text-[10px] font-medium dark:fill-slate-300" });
-        lab.textContent = p.count; g.appendChild(lab);
+        lab.textContent = fmtNum(p.count); g.appendChild(lab);
       }
       if (i % 2 === (data.length - 1) % 2) {
         var dl = svg("text", { x: pad.l + i * step + step / 2, y: H - 6, "text-anchor": "middle", class: "fill-slate-400 text-[10px]" });
@@ -74,7 +78,7 @@
     });
     box.appendChild(s);
     var sum = data.reduce(function (a, p) { return a + p.count; }, 0);
-    if ($("d-trend-total")) $("d-trend-total").textContent = T.dash_trend_total + ": " + sum + " " + T.dash_conversions_unit;
+    if ($("d-trend-total")) $("d-trend-total").textContent = T.dash_trend_total + ": " + fmtNum(sum) + " " + T.dash_conversions_unit;
   }
 
   // Segmented distribution bar (2px gaps) + legend with counts and percentages.
@@ -86,7 +90,7 @@
       var seg = el("div", "h-full " + p.cls);
       seg.style.width = sum ? (100 * p.value / sum) + "%" : (100 / parts.length) + "%";
       if (!sum) seg.classList.add("opacity-20");
-      seg.title = p.label + ": " + p.value + (sum ? " (" + Math.round(100 * p.value / sum) + "%)" : "");
+      seg.title = p.label + ": " + fmtNum(p.value) + (sum ? " (" + Math.round(100 * p.value / sum) + "%)" : "");
       seg.setAttribute("data-segment", p.key);
       bar.appendChild(seg);
     });
@@ -97,7 +101,7 @@
     li.appendChild(el("span", "h-2.5 w-2.5 shrink-0 rounded-sm " + dotCls));
     li.appendChild(el("span", "", label));
     li.appendChild(el("span", "ml-auto tabular-nums text-slate-500 dark:text-slate-400",
-      value + (sum ? " (" + Math.round(100 * value / sum) + "%)" : "")));
+      fmtNum(value) + (sum ? " (" + Math.round(100 * value / sum) + "%)" : "")));
     return li;
   }
 
@@ -132,10 +136,10 @@
   function loadDashboard() {
     var charts = $("d-charts");
     return NM.api("/api/dashboard").then(function (d) {
-      $("d-conversions").textContent = d.conversions;
-      $("d-review").textContent = d.review_count;
+      $("d-conversions").textContent = fmtNum(d.conversions);
+      $("d-review").textContent = fmtNum(d.review_count);
       $("d-coverage").textContent = d.conversions ? d.avg_coverage + "%" : "—";
-      $("d-secrets").textContent = d.secret_stripped;
+      $("d-secrets").textContent = fmtNum(d.secret_stripped);
       var ok = [
         guard(function () { trendChart($("d-trend"), d.trend); }),
         guard(function () { shareChart($("d-share"), d.by_direction); }),
@@ -170,9 +174,14 @@
         tr.setAttribute("data-id", r.id);
         tr.appendChild(el("td", "nm-td tabular-nums text-slate-400", String(r.id)));
         tr.appendChild(el("td", "nm-td whitespace-nowrap text-xs", NM.fmtDate(r.created_at)));
-        var nm = el("td", "nm-td");
-        nm.appendChild(el("div", "font-medium", r.hostname || r.filename || "—"));
-        var sub = el("div", "text-xs text-slate-400", (r.filename && r.hostname ? r.filename + " · " : "") + (r.kind === "batch" ? T.kind_batch : T.kind_single));
+        // fixed-width, single-line cells (truncate + full text in title) keep every row the same height
+        var nm = el("td", "nm-td max-w-[16rem]");
+        nm.setAttribute("data-col", "name");
+        var mainText = r.hostname || r.filename || "—";
+        var main = el("div", "truncate font-medium", mainText); main.title = mainText;
+        nm.appendChild(main);
+        var subText = (r.filename && r.hostname ? r.filename + " · " : "") + (r.kind === "batch" ? T.kind_batch : T.kind_single);
+        var sub = el("div", "truncate text-xs text-slate-400", subText); sub.title = subText;
         nm.appendChild(sub);
         tr.appendChild(nm);
         tr.appendChild(el("td", "nm-td whitespace-nowrap text-xs", NM.dirName(r.direction)));
@@ -183,7 +192,7 @@
         var cov = el("td", "nm-td tabular-nums font-medium " + coverageClass(r.coverage_percent), r.coverage_percent + "%");
         cov.setAttribute("data-coverage", coverageLevel(r.coverage_percent));
         tr.appendChild(cov);
-        var prov = el("td", "nm-td"), wrap = el("div", "flex flex-wrap gap-1");
+        var prov = el("td", "nm-td"), wrap = el("div", "flex flex-nowrap gap-1 whitespace-nowrap");
         [["RULE", r.count_rule], ["AI", r.count_ai], ["SYSTEM", r.count_system], ["UNCONVERTED", r.count_unconverted], ["NOT_NEEDED", r.count_not_needed]]
           .forEach(function (p) { if (p[1]) wrap.appendChild(el("span", "nm-chip " + NM.BADGE[p[0]], T["prov_" + p[0]] + " " + p[1])); });
         prov.appendChild(wrap); tr.appendChild(prov);
@@ -192,17 +201,20 @@
         var dep = el("a", "nm-btn ml-1 px-2 py-1 text-xs text-teal-700 dark:text-teal-400", T.history_deploy);
         dep.href = "/deploy?conversion=" + encodeURIComponent(r.id); dep.title = T.history_deploy_tip;
         dep.setAttribute("data-action", "deploy");
+        var hw = el("a", "nm-btn ml-1 px-2 py-1 text-xs text-indigo-700 dark:text-indigo-400", T.history_check_hw);
+        hw.href = "/hardware?conversion=" + encodeURIComponent(r.id); hw.title = T.history_check_hw_tip;
+        hw.setAttribute("data-action", "check-hw");
         var dl = el("a", "nm-btn ml-1 px-2 py-1 text-xs", T.download_txt); dl.href = "/api/history/" + r.id + "/download";
         var del = el("button", "nm-btn-danger ml-1 px-2 py-1 text-xs", T.delete); del.type = "button";
         del.addEventListener("click", function () {
           if (!confirm(T.confirm_delete)) return;
           NM.api("/api/history/" + r.id, { method: "DELETE" }).then(function () { loadList(); loadDashboard(); });
         });
-        act.appendChild(view); act.appendChild(dep); act.appendChild(dl); act.appendChild(del);
+        act.appendChild(view); act.appendChild(dep); act.appendChild(hw); act.appendChild(dl); act.appendChild(del);
         tr.appendChild(act);
         body.appendChild(tr);
       });
-      $("h-count").textContent = total ? (offset + 1) + "–" + Math.min(offset + PAGE, total) + " / " + total : "";
+      $("h-count").textContent = total ? fmtNum(offset + 1) + "–" + fmtNum(Math.min(offset + PAGE, total)) + " / " + fmtNum(total) : "";
       $("h-prev").disabled = offset === 0;
       $("h-next").disabled = offset + PAGE >= total;
     }).catch(function () {});

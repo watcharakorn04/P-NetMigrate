@@ -2,7 +2,9 @@
 (function () {
   "use strict";
   var NM = window.NM, T = NM.T, el = NM.el, $ = function (id) { return document.getElementById(id); };
-  var plan = null, planSource = null, logEntries = [], es = null;
+  var plan = null, planSource = null, logEntries = [], es = null, histItems = [], histFilter = "all", termRun = "";
+  var TERM_DOT = { ready: "bg-emerald-400", live: "bg-rose-400", running: "bg-sky-400 animate-pulse", done: "bg-emerald-400", failed: "bg-rose-500" };
+  var TERM_TEXT = { ready: "dep_term_ready", live: "dep_term_live", running: "dep_term_running", done: "dep_term_done", failed: "dep_term_failed" };
   var LEVEL_CLS = { INFO: "text-sky-300", SUCCESS: "text-emerald-300", WARNING: "text-amber-300", ERROR: "text-rose-400", COMMAND: "text-slate-100" };
   var VENDOR = { cisco_ios_xe: "Cisco IOS-XE", huawei_vrp: "Huawei VRP" };
   var MODE_BADGE = {
@@ -54,7 +56,41 @@
     });
   }
   function currentStep() { return parseInt($("dep-steps").getAttribute("data-current"), 10) || 1; }
-  function sourceChanged() { if (currentStep() > 1) setStep(1); }   // the shown plan no longer matches the source
+  // the shown plan no longer matches the source
+  function sourceChanged() { if (currentStep() > 1) setStep(1); renderSourceSummary(null); }
+
+  // ---- Selected source summary card (counts only; command text never goes here)
+  function renderSourceSummary(p) {
+    var card = $("dep-src-card");
+    if (!card) return;
+    card.setAttribute("data-state", p ? "ready" : "empty");
+    $("dep-srcsum-empty").classList.toggle("hidden", !!p);
+    $("dep-srcsum").classList.toggle("hidden", !p);
+    if (!p) return;
+    var label = T.dep_src_text;
+    if (planSource && planSource.conversion_id) {
+      var opt = $("dep-conversion").selectedOptions[0];
+      label = opt && opt.value ? opt.textContent : "#" + planSource.conversion_id;
+    }
+    $("dep-srcsum-source").textContent = label;
+    $("dep-srcsum-source").title = label;
+    $("dep-srcsum-vendor").textContent = VENDOR[p.vendor] || p.vendor || "—";
+    $("dep-srcsum-commands").textContent = String(p.commands.length);
+    $("dep-srcsum-removed").textContent = String(p.removed.length);
+    $("dep-srcsum-ai").textContent = String(p.ai_review_count || 0);
+  }
+
+  // ---- Terminal status bar: ready / live (mode armed) / running / done / failed
+  function renderTerm() {
+    var state = termRun || (depMode() === "live" ? "live" : "ready");
+    var bar = $("dep-term-bar");
+    if (!bar) return;
+    bar.setAttribute("data-state", state);
+    $("dep-term-dot").className = "h-2 w-2 shrink-0 rounded-full " + TERM_DOT[state];
+    $("dep-term-state").textContent = T[TERM_TEXT[state]] || state;
+    $("dep-term-lines").textContent = String(logEntries.length);
+    $("dep-log-save").disabled = !logEntries.length;
+  }
   function targetTouched() { if (plan && currentStep() === 2) setStep(3); }
 
   document.querySelectorAll('input[name="dep-src"]').forEach(function (r) {
@@ -65,7 +101,7 @@
     });
   });
   document.querySelectorAll('input[name="dep-mode"]').forEach(function (r) {
-    r.addEventListener("change", function () { $("dep-live").classList.toggle("hidden", depMode() !== "live"); targetTouched(); });
+    r.addEventListener("change", function () { $("dep-live").classList.toggle("hidden", depMode() !== "live"); targetTouched(); renderTerm(); });
   });
   $("dep-conversion").addEventListener("change", sourceChanged);
   $("dep-text").addEventListener("input", sourceChanged);
@@ -115,6 +151,7 @@
     $("dep-ack-wrap").classList.toggle("hidden", !p.requires_review_ack);
     $("dep-ack-wrap").classList.toggle("flex", p.requires_review_ack);
     setStep(2);
+    renderSourceSummary(p);
     loadDevices(p.vendor);
   }
 
@@ -185,6 +222,7 @@
   function renderLog() {
     var box = $("dep-log"), shown = visibleEntries();
     box.replaceChildren();
+    renderTerm();
     if (!shown.length) {
       box.appendChild(el("div", "text-slate-500", logEntries.length ? T.dep_log_no_match : T.dep_log_empty));
       return;
@@ -203,13 +241,21 @@
     if (!shown.length) return;
     NM.copy(shown.map(function (e) { return e.ts.slice(11, 19) + " " + e.level + " " + e.message; }).join("\n"), $("dep-log-copy"));
   });
-  $("dep-log-clear").addEventListener("click", function () { logEntries = []; renderLog(); });
+  $("dep-log-clear").addEventListener("click", function () { logEntries = []; if (!es) termRun = ""; renderLog(); });
+  // Download .log: every console line (the server already strips credentials from log messages)
+  $("dep-log-save").addEventListener("click", function () {
+    if (!logEntries.length) return;
+    var text = logEntries.map(function (e) { return e.ts + " " + e.level + " " + e.message; }).join("\n") + "\n";
+    var stamp = String(logEntries[0].ts || "").slice(0, 19).replace(/[^0-9]/g, "");
+    NM.download("netmigrate-deploy-" + (stamp || "log") + ".log", text);
+  });
 
   function setStatus(s) { var w = $("dep-status"); w.replaceChildren(NM.chip(s, T["status_" + s] || s)); }
 
   function stream(res) {
     if (es) es.close();
     logEntries = [];
+    termRun = "running";
     renderLog();
     setStatus("running");
     $("dep-log-dl").classList.add("hidden");
@@ -218,13 +264,15 @@
     es.addEventListener("done", function (ev) {
       var d = JSON.parse(ev.data);
       setStatus(d.status);
+      termRun = d.status === "success" ? "done" : "failed";
+      renderTerm();
       es.close(); es = null;
       $("dep-log-dl").href = "/api/deployments/" + d.deployment_id + "/log.txt";
       $("dep-log-dl").classList.remove("hidden");
       setStep(4);
       refreshSummary();
     });
-    es.onerror = function () { if (es) { es.close(); es = null; } };
+    es.onerror = function () { if (es) { es.close(); es = null; termRun = ""; renderTerm(); } };
   }
 
   // ---- Summary strip + deployment history
@@ -246,33 +294,53 @@
         simulation: items.filter(function (d) { return d.mode !== "live"; }).length,
         live: items.filter(function (d) { return d.mode === "live"; }).length,
       });
-      var body = $("dep-history"); body.replaceChildren();
-      if (!items.length) { var tr = el("tr"), td = el("td", "p-6 text-center text-slate-400", T.dep_history_empty); td.colSpan = 7; tr.appendChild(td); body.appendChild(tr); }
-      items.forEach(function (d) {
-        var tr = el("tr", "hover:bg-slate-50 dark:hover:bg-slate-800/40");
-        tr.setAttribute("data-mode", d.mode); tr.setAttribute("data-status", d.status);
-        tr.appendChild(el("td", "nm-td tabular-nums text-slate-400", String(d.id)));
-        tr.appendChild(el("td", "nm-td whitespace-nowrap text-xs", NM.fmtDate(d.created_at)));
-        var dev = el("td", "nm-td text-xs");
-        dev.appendChild(el("div", "font-medium", (d.device_name || "—") + (d.host ? " · " + d.host : "")));
-        var meta = el("div", "mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-slate-500 dark:text-slate-400");
-        if (VENDOR[d.vendor]) meta.appendChild(el("span", null, VENDOR[d.vendor]));
-        if (d.conversion_id) {
-          var link = el("a", "text-teal-700 hover:underline dark:text-teal-400", T.dep_hist_conversion + " #" + d.conversion_id);
-          link.href = "/history/" + encodeURIComponent(d.conversion_id); meta.appendChild(link);
-        }
-        if (meta.children.length) dev.appendChild(meta);
-        tr.appendChild(dev);
-        var md = el("td", "nm-td whitespace-nowrap");
-        md.appendChild(NM.chip(d.mode === "live" ? "live" : "simulation", d.mode === "live" ? T.dep_mode_live : T.dep_mode_sim, MODE_BADGE));
-        tr.appendChild(md);
-        var st = el("td", "nm-td whitespace-nowrap"); st.appendChild(NM.chip(d.status, T["status_" + d.status] || d.status)); tr.appendChild(st);
-        tr.appendChild(el("td", "nm-td tabular-nums", String(d.command_count)));
-        var act = el("td", "nm-td whitespace-nowrap text-right"); var a = el("a", "nm-btn px-2 py-1 text-xs", T.download_log); a.href = "/api/deployments/" + d.id + "/log.txt"; act.appendChild(a); tr.appendChild(act);
-        body.appendChild(tr);
-      });
+      histItems = items;
+      renderHistory();
     });
   }
+
+  // ---- History mode filter (All / Simulation / Live), applied client-side to the loaded rows
+  function histMatches(d) { return histFilter === "all" || (histFilter === "live" ? d.mode === "live" : d.mode !== "live"); }
+  function renderHistory() {
+    var items = histItems.filter(histMatches);
+    var body = $("dep-history"); body.replaceChildren();
+    if (!items.length) {
+      var tr = el("tr"), td = el("td", "p-6 text-center text-slate-400", histItems.length ? T.dep_hist_filter_empty : T.dep_history_empty);
+      td.colSpan = 7; tr.appendChild(td); body.appendChild(tr);
+    }
+    items.forEach(function (d) {
+      var tr = el("tr", "hover:bg-slate-50 dark:hover:bg-slate-800/40");
+      tr.setAttribute("data-mode", d.mode); tr.setAttribute("data-status", d.status);
+      tr.appendChild(el("td", "nm-td tabular-nums text-slate-400", String(d.id)));
+      tr.appendChild(el("td", "nm-td whitespace-nowrap text-xs", NM.fmtDate(d.created_at)));
+      var dev = el("td", "nm-td text-xs");
+      dev.appendChild(el("div", "font-medium", (d.device_name || "—") + (d.host ? " · " + d.host : "")));
+      var meta = el("div", "mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-slate-500 dark:text-slate-400");
+      if (VENDOR[d.vendor]) meta.appendChild(el("span", null, VENDOR[d.vendor]));
+      if (d.conversion_id) {
+        var link = el("a", "text-teal-700 hover:underline dark:text-teal-400", T.dep_hist_conversion + " #" + d.conversion_id);
+        link.href = "/history/" + encodeURIComponent(d.conversion_id); meta.appendChild(link);
+      }
+      if (meta.children.length) dev.appendChild(meta);
+      tr.appendChild(dev);
+      var md = el("td", "nm-td whitespace-nowrap");
+      md.appendChild(NM.chip(d.mode === "live" ? "live" : "simulation", d.mode === "live" ? T.dep_mode_live : T.dep_mode_sim, MODE_BADGE));
+      tr.appendChild(md);
+      var st = el("td", "nm-td whitespace-nowrap"); st.appendChild(NM.chip(d.status, T["status_" + d.status] || d.status)); tr.appendChild(st);
+      tr.appendChild(el("td", "nm-td tabular-nums", String(d.command_count)));
+      var act = el("td", "nm-td whitespace-nowrap text-right"); var a = el("a", "nm-btn px-2 py-1 text-xs", T.download_log); a.href = "/api/deployments/" + d.id + "/log.txt"; act.appendChild(a); tr.appendChild(act);
+      body.appendChild(tr);
+    });
+  }
+  document.querySelectorAll("[data-hist-filter]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      histFilter = b.getAttribute("data-hist-filter");
+      document.querySelectorAll("[data-hist-filter]").forEach(function (x) {
+        x.setAttribute("aria-pressed", x === b ? "true" : "false");
+      });
+      renderHistory();
+    });
+  });
 
   function refreshSummary() { loadHistory(); loadActiveDevices(); }
 
@@ -283,6 +351,8 @@
   if (preDevice) {
     NM.api("/api/devices/" + preDevice).then(function (d) { $("dep-vendor").value = d.vendor; }).catch(function () {});
   }
+  renderTerm();
+  renderSourceSummary(null);
   loadConversions();
   refreshSummary();
 })();

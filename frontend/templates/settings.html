@@ -43,16 +43,16 @@
     <section class="nm-card">
       <h2 class="text-sm font-semibold">{{ t('set_llm') }}</h2>
       <dl class="mt-3 divide-y divide-slate-100 text-sm dark:divide-slate-800">
-        <div class="flex gap-3 py-2"><dt class="w-40 shrink-0 text-slate-500 dark:text-slate-400">{{ t('set_key_status') }}</dt>
+        <div class="flex gap-3 py-2"><dt class="w-28 shrink-0 sm:w-40 text-slate-500 dark:text-slate-400">{{ t('set_key_status') }}</dt>
           <dd>{% if llm.configured %}<span class="nm-chip bg-emerald-100 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300">{{ t('set_key_set') }}</span>
               <code id="masked-key" class="ml-2 font-mono text-xs">{{ llm.masked_key }}</code>
               {% else %}<span class="nm-chip bg-amber-100 text-amber-900 ring-amber-600/30 dark:bg-amber-500/15 dark:text-amber-300">{{ t('set_key_missing') }}</span>{% endif %}</dd></div>
-        <div class="flex gap-3 py-2"><dt class="w-40 shrink-0 text-slate-500 dark:text-slate-400">{{ t('set_model') }}</dt><dd class="font-mono text-xs">{{ llm.model }}</dd></div>
-        <div class="flex gap-3 py-2"><dt class="w-40 shrink-0 text-slate-500 dark:text-slate-400">{{ t('set_base_url') }}</dt><dd class="break-all font-mono text-xs">{{ llm.base_url }}</dd></div>
-        <div class="flex gap-3 py-2"><dt class="w-40 shrink-0 text-slate-500 dark:text-slate-400">{{ t('set_timeout') }}</dt><dd class="tabular-nums">{{ llm.timeout }} s</dd></div>
-        <div class="flex gap-3 py-2"><dt class="w-40 shrink-0 text-slate-500 dark:text-slate-400">{{ t('set_complex') }}</dt>
+        <div class="flex gap-3 py-2"><dt class="w-28 shrink-0 sm:w-40 text-slate-500 dark:text-slate-400">{{ t('set_model') }}</dt><dd class="font-mono text-xs">{{ llm.model }}</dd></div>
+        <div class="flex gap-3 py-2"><dt class="w-28 shrink-0 sm:w-40 text-slate-500 dark:text-slate-400">{{ t('set_base_url') }}</dt><dd class="break-all font-mono text-xs">{{ llm.base_url }}</dd></div>
+        <div class="flex gap-3 py-2"><dt class="w-28 shrink-0 sm:w-40 text-slate-500 dark:text-slate-400">{{ t('set_timeout') }}</dt><dd class="tabular-nums">{{ llm.timeout }} s</dd></div>
+        <div class="flex gap-3 py-2"><dt class="w-28 shrink-0 sm:w-40 text-slate-500 dark:text-slate-400">{{ t('set_complex') }}</dt>
           <dd class="font-mono text-xs">{{ llm.complex|join(', ') if llm.complex else t('none') }}</dd></div>
-        <div class="flex gap-3 py-2"><dt class="w-40 shrink-0 text-slate-500 dark:text-slate-400">{{ t('set_modes') }}</dt>
+        <div class="flex gap-3 py-2"><dt class="w-28 shrink-0 sm:w-40 text-slate-500 dark:text-slate-400">{{ t('set_modes') }}</dt>
           <dd class="flex flex-wrap gap-1">{% for m in modes %}<span class="nm-chip {{ 'bg-emerald-100 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300' if mode_availability[m] else 'bg-slate-200 text-slate-500 ring-slate-500/20 dark:bg-slate-700/60 dark:text-slate-400' }}">{{ t('mode_' ~ m) }}</span>{% endfor %}</dd></div>
       </dl>
       <p class="mt-3 rounded-md bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">{{ t('set_env_hint') }}</p>

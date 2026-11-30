@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1780 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1944 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -21,6 +21,11 @@ Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No oth
 All 8 modules are implemented. Every page has a bilingual **TH/EN** UI (`backend/i18n.py`,
 `backend/i18n_pages.py`) and **Light/Dark** themes (Tailwind `darkMode: "class"`, saved in
 `localStorage["netmigrate-theme"]` and applied before first paint in `frontend/templates/partials/theme_init.html`).
+The shell is responsive: the header toggle `#nav-open` (and `Ctrl+B` / `Cmd+B`, `app.js`) opens the sidebar as a
+slide-over drawer with a dimmed backdrop below `lg` (1024px; closes on backdrop click, `Escape` or a link click) and
+collapses it to an icon-only mini rail (`w-16`, native `title` tooltips) at `lg` and up, saved in
+`localStorage["nm_sidebar_collapsed"]` and restored before first paint as `<html class="nm-sidebar-collapsed">`.
+Sidebar links never get count badges or extra elements (number + icon + label only).
 
 **Stack** (Python 3.11+, see [requirements.txt](requirements.txt)):
 
@@ -323,7 +328,7 @@ frontend/                   UI only (no Python): served by the backend, see fron
     base.html               page shell: <head>, body, blocks title/content/scripts + partial includes
     partials/               theme_init.html (theme before first paint)  styles.html (Tailwind CDN,
                             config, fonts, nm-* component classes)  header.html (top bar)
-                            sidenav.html (8-module nav)  footer.html
+                            sidenav.html (8-module nav: mobile drawer / desktop mini rail)  footer.html
                             convert_tabs.html (Single/Batch switcher, included by both pages)
                             command_palette.html (Ctrl+K / Cmd+K palette + #nm-toasts region, window.showToast)
                             guided_empty.html (guided_steps macro: 3-step empty states, Single + Hardware)
@@ -353,7 +358,8 @@ tests/
   test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
   test_bidirectional_guardrails.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
   test_deploy_ui.py  test_history_ui.py  test_settings_ui.py  test_hardware_ui.py  test_topology_ui.py
-  test_final_ux_polish.py
+  test_final_ux_polish.py  test_visual_inventory_polish.py  test_deploy_dashboard_polish.py
+  test_responsive_shell.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

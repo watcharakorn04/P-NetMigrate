@@ -43,7 +43,7 @@
     <section id="hw-form" data-preselect="{{ preselect or '' }}" data-preselect-device="{{ preselect_device or '' }}" class="nm-card min-w-0 scroll-mt-4 space-y-4 xl:col-span-2">
       <div>
         <span class="nm-label">{{ t('hw_config_source') }}</span>
-        <div class="flex gap-4 text-sm">
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-src" value="history" checked class="text-teal-600"> {{ t('dep_src_history') }}</label>
           <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-src" value="text" class="text-teal-600"> {{ t('dep_src_text') }}</label>
         </div>
@@ -63,7 +63,7 @@
       </div>
       <div>
         <span class="nm-label">{{ t('hw_target') }}</span>
-        <div class="flex gap-4 text-sm">
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-tgt" value="device" checked class="text-teal-600"> {{ t('hw_from_inventory') }}</label>
           <label class="inline-flex items-center gap-1.5"><input type="radio" name="hw-tgt" value="model" class="text-teal-600"> {{ t('hw_from_catalog') }}</label>
         </div>
