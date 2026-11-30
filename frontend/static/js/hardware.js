@@ -10,13 +10,74 @@
   };
   var ICON = { ok: "✓", renumber: "↹", trim_unused: "✂", incompatible: "✕" };
   var STATE_CHIP = { active: "success", prepared: "review", unused: "skipped" };
+  // verdict -> pass / needs action / fail badge
+  var STATUS_OF = { ok: "pass", renumber: "action", trim_unused: "action", incompatible: "fail" };
+  var STATUS_CLS = {
+    pass: "bg-emerald-100 text-emerald-800 ring-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-200 dark:ring-emerald-800",
+    action: "bg-amber-100 text-amber-800 ring-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:ring-amber-800",
+    fail: "bg-rose-100 text-rose-800 ring-rose-300 dark:bg-rose-900/40 dark:text-rose-200 dark:ring-rose-800",
+  };
+  // Load sample commands: 4 physical ports (3 active, 1 prepared) + Loopback + VLAN interface.
+  // Varied verdicts: Cisco ISR 4321 incompatible, ISR 4331 trim, C8200 renumber, C9200L ok.
+  var SAMPLE_COMMANDS = {
+    cisco_ios_xe: [
+      "interface GigabitEthernet1/0/1", " description UPLINK-CORE", " switchport mode trunk", " switchport trunk allowed vlan 10,20",
+      "interface GigabitEthernet1/0/2", " description USER-PC", " switchport mode access", " switchport access vlan 10",
+      "interface GigabitEthernet1/0/3", " description AP-FLOOR1", " switchport mode access", " switchport access vlan 20", " no shutdown",
+      "interface GigabitEthernet1/0/4", " description SPARE-PRINTER", " shutdown",
+      "interface Loopback0", " ip address 10.255.0.1 255.255.255.255",
+      "interface Vlan10", " ip address 10.10.10.1 255.255.255.0",
+    ].join("\n") + "\n",
+    huawei_vrp: [
+      "interface GigabitEthernet0/0/1", " description UPLINK-CORE", " port link-type trunk", " port trunk allow-pass vlan 10 20",
+      "interface GigabitEthernet0/0/2", " description USER-PC", " port link-type access", " port default vlan 10",
+      "interface GigabitEthernet0/0/3", " description AP-FLOOR1", " port link-type access", " port default vlan 20", " undo shutdown",
+      "interface GigabitEthernet0/0/4", " description SPARE-PRINTER", " shutdown",
+      "interface LoopBack0", " ip address 10.255.0.1 255.255.255.255",
+      "interface Vlanif10", " ip address 10.10.10.1 255.255.255.0",
+    ].join("\n") + "\n",
+  };
+  function fmt(s, vars) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars[k] !== undefined ? vars[k] : m; }); }
 
   function src() { return document.querySelector('input[name="hw-src"]:checked').value; }
   function tgt() { return document.querySelector('input[name="hw-tgt"]:checked').value; }
   document.querySelectorAll('input[name="hw-src"]').forEach(function (r) { r.addEventListener("change", function () {
     $("hw-conversion").classList.toggle("hidden", src() !== "history"); $("hw-text-wrap").classList.toggle("hidden", src() !== "text"); }); });
-  document.querySelectorAll('input[name="hw-tgt"]').forEach(function (r) { r.addEventListener("change", function () {
-    $("hw-device").classList.toggle("hidden", tgt() !== "device"); $("hw-model").classList.toggle("hidden", tgt() !== "model"); }); });
+  function syncTarget() {
+    $("hw-device").classList.toggle("hidden", tgt() !== "device"); $("hw-model").classList.toggle("hidden", tgt() !== "model");
+  }
+  document.querySelectorAll('input[name="hw-tgt"]').forEach(function (r) { r.addEventListener("change", syncTarget); });
+
+  // Load sample commands (Paste commands mode) for the vendor currently selected.
+  $("hw-sample").addEventListener("click", function () {
+    $("hw-text").value = SAMPLE_COMMANDS[$("hw-vendor").value] || SAMPLE_COMMANDS.huawei_vrp;
+    $("hw-sample-note").textContent = T.hw_sample_loaded;
+    $("hw-error").textContent = "";
+  });
+
+  // Catalogue filter pills (client-side) - vendor or type.
+  var filterBtns = document.querySelectorAll("[data-hw-filter]");
+  function applyFilter(f) {
+    filterBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-hw-filter") === f ? "true" : "false"); });
+    document.querySelectorAll("[data-hw-row]").forEach(function (row) {
+      var show = f === "all" || row.getAttribute("data-vendor") === f || row.getAttribute("data-kind") === f;
+      row.classList.toggle("hidden", !show);
+    });
+  }
+  filterBtns.forEach(function (b) { b.addEventListener("click", function () { applyFilter(b.getAttribute("data-hw-filter")); }); });
+
+  // Use model: TARGET MODEL -> From catalogue, select it, scroll up to the form.
+  document.querySelectorAll("[data-hw-use-model]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll('input[name="hw-tgt"]').forEach(function (r) { r.checked = r.value === "model"; });
+      syncTarget();
+      $("hw-model").value = b.getAttribute("data-hw-use-model");
+      $("hw-error").textContent = "";
+      var form = $("hw-form");
+      if (form && form.scrollIntoView) form.scrollIntoView({ behavior: "smooth", block: "start" });
+      if ($("hw-model").focus) $("hw-model").focus({ preventScroll: true });
+    });
+  });
 
   NM.api("/api/history?limit=50").then(function (res) {
     res.items.forEach(function (r) {
@@ -27,6 +88,7 @@
     if (pre) $("hw-conversion").value = pre;
   });
   NM.api("/api/devices").then(function (res) {
+    $("hw-sum-mapped").textContent = String(res.items.filter(function (d) { return !!d.model; }).length);
     res.items.forEach(function (d) {
       var o = el("option", null, d.name + " · " + (d.model_name || T.inv_model_none));
       o.value = d.id; o.disabled = !d.model; $("hw-device").appendChild(o);
@@ -64,6 +126,7 @@
     s.appendChild(stat(T.hw_state_active, r.active));
     s.appendChild(stat(T.hw_state_prepared, r.prepared));
     s.appendChild(stat(T.hw_state_unused, r.unused));
+    renderUtil(r);
     $("hw-ranges").textContent = r.model.ranges.join(", ");
     var body = $("hw-ports"); body.replaceChildren();
     r.ports.forEach(function (p) {
@@ -72,6 +135,33 @@
       var st = el("td", "nm-td"); st.appendChild(NM.chip(STATE_CHIP[p.state], T["hw_state_" + p.state])); tr.appendChild(st);
       tr.appendChild(el("td", "nm-td text-sm " + (p.exists ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"), p.exists ? "✓" : "✕ " + T.hw_not_on_model));
       body.appendChild(tr);
+    });
+  }
+
+  function renderUtil(r) {
+    var status = STATUS_OF[r.verdict] || "fail";
+    var badge = $("hw-status-badge");
+    badge.className = "rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset " + STATUS_CLS[status];
+    badge.setAttribute("data-status", status);
+    badge.textContent = T["hw_status_" + status];
+    var label = fmt(T.hw_util_label, { used: r.declared, total: r.capacity });
+    $("hw-util-label").textContent = label;
+    $("hw-util").setAttribute("aria-label", T.hw_util + ": " + label);
+    // Segments are scaled to whichever is larger, so an over-capacity file still fits the bar.
+    var scale = Math.max(r.capacity, r.declared, 1);
+    var pct = function (n) { return (Math.round((n / scale) * 1000) / 10) + "%"; };
+    $("hw-util-active").style.width = pct(r.active);
+    $("hw-util-prepared").style.width = pct(r.prepared);
+    $("hw-util-unused").style.width = pct(r.unused);
+    $("hw-util-over").textContent = r.declared > r.capacity ? fmt(T.hw_util_over, { n: r.declared - r.capacity }) : "";
+    var matched = r.matched !== undefined ? r.matched : r.ports.filter(function (p) { return p.exists; }).length;
+    $("hw-matched").textContent = matched + " / " + r.declared;
+    var virt = r.virtual_skipped || [];
+    $("hw-virtual-count").textContent = String(virt.length);
+    var box = $("hw-virtual"); box.replaceChildren();
+    if (!virt.length) box.appendChild(el("span", "text-xs text-slate-400 dark:text-slate-500", T.hw_virtual_none));
+    virt.forEach(function (n) {
+      box.appendChild(el("span", "rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700", n));
     });
   }
 

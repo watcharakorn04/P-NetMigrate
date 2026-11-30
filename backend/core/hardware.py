@@ -132,10 +132,17 @@ def port_state(iface: InterfaceIR) -> PortState:
 
 def classify_ports(config: str, vendor: Vendor) -> list[dict]:
     """Physical ports of a configuration with their 8.2 state (virtual interfaces skipped)."""
+    return _scan_interfaces(config, vendor)[0]
+
+
+def _scan_interfaces(config: str, vendor: Vendor) -> tuple[list[dict], list[str]]:
+    """(physical ports with their state, names of the virtual interfaces that were skipped)."""
     ir = parse_config(config, vendor).ir
-    ports = []
+    ports: list[dict] = []
+    virtual: list[str] = []
     for i in ir.interfaces:
         if i.is_virtual:
+            virtual.append(display_name(InterfaceRef(if_type=i.if_type, number=i.number), vendor))
             continue
         # A port range (interface range / port-group) counts every member port.
         numbers = (range_numbers(i.number, i.range_end) if i.range_end else None) or [i.number]
@@ -143,7 +150,7 @@ def classify_ports(config: str, vendor: Vendor) -> list[dict]:
         for number in numbers:
             ref = InterfaceRef(if_type=i.if_type, number=number)
             ports.append({"name": display_name(ref, vendor), "if_type": i.if_type, "number": number, "state": state})
-    return ports
+    return ports, virtual
 
 
 def check_compatibility(config: str, vendor: Vendor, model_key: str) -> dict:
@@ -152,7 +159,7 @@ def check_compatibility(config: str, vendor: Vendor, model_key: str) -> dict:
         raise ValueError("unknown hardware model")
     if model.vendor is not vendor:
         raise ValueError("the configuration vendor and the model vendor differ")
-    ports = classify_ports(config, vendor)
+    ports, virtual = _scan_interfaces(config, vendor)
     for p in ports:
         p["exists"] = model.has_port(p["if_type"], p["number"])
     active = sum(1 for p in ports if p["state"] == "active")
@@ -187,6 +194,9 @@ def check_compatibility(config: str, vendor: Vendor, model_key: str) -> dict:
         "trim_candidates": [p["name"] for p in ports if p["state"] != "active"] if verdict is Verdict.TRIM_UNUSED else [],
         "shortfall": max(0, active - capacity),
         "ports": ports,
+        # Shown for transparency only: virtual interfaces never count toward capacity (8.2).
+        "virtual_skipped": virtual,
+        "matched": sum(1 for p in ports if p["exists"]),
     }
 
 

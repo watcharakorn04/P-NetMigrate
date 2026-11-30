@@ -349,6 +349,52 @@ UI: dict[str, dict[str, str]] = {
     },
     "set_filter_label": {"th": "กรองตามระดับ", "en": "Filter by tier"},
     "set_filter_all": {"th": "ทั้งหมด", "en": "All"},
+    # Hardware Compatibility Validation workspace
+    "hw_sum_models": {"th": "รุ่นในรายการ", "en": "Catalogue Models"},
+    "hw_sum_models_tip": {
+        "th": "จำนวนรุ่นอุปกรณ์ทั้งหมดที่ระบบตรวจสอบได้ (พอร์ตหน้าเครื่องของตัวเครื่องหลัก)",
+        "en": "Every model the checker supports (front-panel ports of the base chassis)",
+    },
+    "hw_sum_cisco": {"th": "รุ่น Cisco IOS-XE", "en": "Cisco IOS-XE Models"},
+    "hw_sum_huawei": {"th": "รุ่น Huawei VRP", "en": "Huawei VRP Models"},
+    "hw_sum_mapped": {"th": "อุปกรณ์ในทะเบียนที่ระบุรุ่น", "en": "Mapped Inventory Devices"},
+    "hw_sum_mapped_tip": {
+        "th": "อุปกรณ์ในทะเบียนที่ตั้งค่ารุ่นฮาร์ดแวร์ไว้ ใช้เลือกเป็นปลายทางได้",
+        "en": "Inventory devices with a hardware model set — selectable as a target",
+    },
+    "hw_sample": {"th": "โหลดคำสั่งตัวอย่าง", "en": "Load sample commands"},
+    "hw_sample_tip": {
+        "th": "ใส่ Config ตัวอย่าง 4 พอร์ตจริง + Loopback + VLAN interface ตามผู้ผลิตที่เลือก",
+        "en": "Fill in a sample with 4 physical ports + a Loopback + a VLAN interface for the selected vendor",
+    },
+    "hw_sample_loaded": {
+        "th": "โหลดตัวอย่างแล้ว: 4 พอร์ตจริง (ใช้งาน 3, เตรียมไว้ 1) + 2 อินเทอร์เฟซเสมือน",
+        "en": "Sample loaded: 4 physical ports (3 active, 1 prepared) + 2 virtual interfaces",
+    },
+    "hw_filter_label": {"th": "กรองรายการรุ่น", "en": "Filter catalogue"},
+    "hw_filter_all": {"th": "ทั้งหมด", "en": "All"},
+    "hw_use_model": {"th": "ใช้รุ่นนี้", "en": "Use model"},
+    "hw_use_model_tip": {
+        "th": "เลือกรุ่นนี้เป็นรุ่นปลายทาง (จากรายการรุ่น) แล้วเลื่อนขึ้นไปที่ฟอร์ม",
+        "en": "Select this model as the target (From catalogue) and scroll up to the form",
+    },
+    "hw_util": {"th": "การใช้พอร์ต", "en": "Port utilization"},
+    "hw_util_label": {"th": "{used} / {total} พอร์ต", "en": "{used} / {total} ports"},
+    "hw_util_over": {"th": "เกินจำนวนพอร์ตของรุ่น {n} พอร์ต", "en": "{n} over the model's port count"},
+    "hw_status_pass": {"th": "ผ่าน", "en": "Pass"},
+    "hw_status_action": {"th": "ต้องแก้ไขก่อน", "en": "Needs action"},
+    "hw_status_fail": {"th": "ไม่ผ่าน", "en": "Fail"},
+    "hw_matched": {"th": "พอร์ตจริงที่มีบนรุ่นนี้", "en": "Matched physical ports"},
+    "hw_matched_tip": {
+        "th": "พอร์ตในไฟล์ที่มีหมายเลขตรงกับรุ่นนี้ (ระบบไม่เปลี่ยนหมายเลขพอร์ตให้)",
+        "en": "Ports in the file whose number exists on this model (ports are never renumbered)",
+    },
+    "hw_virtual": {"th": "อินเทอร์เฟซเสมือนที่ไม่นับ", "en": "Skipped virtual interfaces"},
+    "hw_virtual_tip": {
+        "th": "Loopback / Vlanif / Eth-Trunk ไม่นับเป็นพอร์ตของอุปกรณ์",
+        "en": "Loopback / Vlanif / Eth-Trunk never count toward the model's ports",
+    },
+    "hw_virtual_none": {"th": "ไม่มี", "en": "None"},
 }
 
 
