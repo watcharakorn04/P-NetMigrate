@@ -54,7 +54,8 @@ def _plan_for(req: PlanRequest, db: Database) -> deploy.DeployPlan:
 
 @router.get("/deploy", response_class=HTMLResponse)
 def deploy_page(request: Request, settings: Settings = Depends(get_settings)) -> Response:
-    conversion = request.query_params.get("conversion")
+    # ?conversion=N (history detail "Deploy this"); ?history_id=N is accepted as an alias
+    conversion = request.query_params.get("conversion") or request.query_params.get("history_id")
     device = request.query_params.get("device_id")  # Deploy shortcut from the inventory table
     return render_page(request, "deploy.html", "nav_m4", settings,
                        preselect=int(conversion) if conversion and conversion.isdigit() else None,
@@ -139,7 +140,7 @@ async def api_deploy_events(job_id: str, request: Request) -> StreamingResponse:
 
 @router.get("/api/deployments")
 def api_deployments(db: Database = Depends(get_db)) -> dict:
-    return {"items": deploy.list_deployments(db)}
+    return {"items": deploy.list_deployments(db), "summary": deploy.deployment_stats(db)}
 
 
 @router.get("/api/deployments/{deployment_id}")

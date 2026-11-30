@@ -5,21 +5,72 @@
   var plan = null, planSource = null, logEntries = [], es = null;
   var LEVEL_CLS = { INFO: "text-sky-300", SUCCESS: "text-emerald-300", WARNING: "text-amber-300", ERROR: "text-rose-400", COMMAND: "text-slate-100" };
   var VENDOR = { cisco_ios_xe: "Cisco IOS-XE", huawei_vrp: "Huawei VRP" };
+  var MODE_BADGE = {
+    simulation: "bg-sky-100 text-sky-800 ring-sky-600/20 dark:bg-sky-500/15 dark:text-sky-300",
+    live: "bg-rose-100 text-rose-800 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300",
+  };
+  // Safe lab commands for "Load sample commands": a VLAN and an access port, plus a comment and the
+  // mode/save terminators so the filtered plan visibly removes them. No credentials, no live values.
+  var SAMPLE_COMMANDS = {
+    cisco_ios_xe: [
+      "! NetMigrate sample commands (lab only)",
+      "configure terminal",
+      "vlan 10",
+      " name USERS",
+      "interface GigabitEthernet0/1",
+      " description Uplink",
+      " switchport mode access",
+      " switchport access vlan 10",
+      "end",
+    ],
+    huawei_vrp: [
+      "# NetMigrate sample commands (lab only)",
+      "system-view",
+      "vlan 10",
+      " description USERS",
+      " quit",
+      "interface GigabitEthernet0/0/1",
+      " description Uplink",
+      " port link-type access",
+      " port default vlan 10",
+      " quit",
+      "return",
+    ],
+  };
 
   function srcMode() { return document.querySelector('input[name="dep-src"]:checked').value; }
   function depMode() { return document.querySelector('input[name="dep-mode"]:checked').value; }
   function commandsText() { return $("dep-commands").value; }
   function countCommands() { $("dep-cmd-count").textContent = commandsText().split(/\r?\n/).filter(function (l) { return l.trim(); }).length; }
 
+  // ---- 3-step progress bar: 1 choose -> 2 review -> 3 target & execute; 4 = all three done
+  function setStep(n) {
+    var bar = $("dep-steps");
+    bar.setAttribute("data-current", String(n));
+    bar.querySelectorAll("[data-step]").forEach(function (li) {
+      var s = parseInt(li.getAttribute("data-step"), 10);
+      li.setAttribute("data-state", s < n ? "done" : s === n ? "current" : "upcoming");
+      if (s === n) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
+  }
+  function currentStep() { return parseInt($("dep-steps").getAttribute("data-current"), 10) || 1; }
+  function sourceChanged() { if (currentStep() > 1) setStep(1); }   // the shown plan no longer matches the source
+  function targetTouched() { if (plan && currentStep() === 2) setStep(3); }
+
   document.querySelectorAll('input[name="dep-src"]').forEach(function (r) {
     r.addEventListener("change", function () {
       $("dep-src-history").classList.toggle("hidden", srcMode() !== "history");
       $("dep-src-text").classList.toggle("hidden", srcMode() !== "text");
+      sourceChanged();
     });
   });
   document.querySelectorAll('input[name="dep-mode"]').forEach(function (r) {
-    r.addEventListener("change", function () { $("dep-live").classList.toggle("hidden", depMode() !== "live"); });
+    r.addEventListener("change", function () { $("dep-live").classList.toggle("hidden", depMode() !== "live"); targetTouched(); });
   });
+  $("dep-conversion").addEventListener("change", sourceChanged);
+  $("dep-text").addEventListener("input", sourceChanged);
+  $("dep-vendor").addEventListener("change", sourceChanged);
+  $("dep-device").addEventListener("change", targetTouched);
 
   function loadConversions() {
     NM.api("/api/history?limit=50").then(function (res) {
@@ -63,6 +114,7 @@
     $("dep-ack").checked = false;
     $("dep-ack-wrap").classList.toggle("hidden", !p.requires_review_ack);
     $("dep-ack-wrap").classList.toggle("flex", p.requires_review_ack);
+    setStep(2);
     loadDevices(p.vendor);
   }
 
@@ -81,9 +133,17 @@
   });
   $("dep-commands").addEventListener("input", countCommands);
 
+  // ---- Load sample commands (Paste commands mode): fill the vendor's lab sample and build the plan
+  $("dep-sample").addEventListener("click", function () {
+    $("dep-text").value = (SAMPLE_COMMANDS[$("dep-vendor").value] || SAMPLE_COMMANDS.huawei_vrp).join("\n");
+    sourceChanged();
+    $("dep-plan").click();
+  });
+
   $("dep-run").addEventListener("click", function () {
     $("dep-error").textContent = "";
     if (!plan) return;
+    targetTouched();
     if (plan.requires_review_ack && !$("dep-ack").checked) { $("dep-error").textContent = T.dep_need_ack; return; }
     if (depMode() === "live") {
       if (!$("dep-device").value) { $("dep-error").textContent = T.dep_need_device; return; }
@@ -112,13 +172,24 @@
       .catch(function (e) { $("dep-error").textContent = e.message; });
   });
 
-  function renderLog() {
-    var box = $("dep-log"), q = $("dep-log-q").value.toLowerCase();
+  // ---- Live log: level/search filters, Copy (visible lines), Clear (console only)
+  function activeLevels() {
     var levels = {};
     document.querySelectorAll("[data-level]").forEach(function (c) { levels[c.getAttribute("data-level")] = c.checked; });
+    return levels;
+  }
+  function visibleEntries() {
+    var q = $("dep-log-q").value.toLowerCase(), levels = activeLevels();
+    return logEntries.filter(function (e) { return levels[e.level] && (!q || e.message.toLowerCase().indexOf(q) >= 0); });
+  }
+  function renderLog() {
+    var box = $("dep-log"), shown = visibleEntries();
     box.replaceChildren();
-    logEntries.forEach(function (e) {
-      if (!levels[e.level] || (q && e.message.toLowerCase().indexOf(q) < 0)) return;
+    if (!shown.length) {
+      box.appendChild(el("div", "text-slate-500", logEntries.length ? T.dep_log_no_match : T.dep_log_empty));
+      return;
+    }
+    shown.forEach(function (e) {
       var row = el("div", "flex gap-2");
       row.appendChild(el("span", "shrink-0 text-slate-500", e.ts.slice(11, 19)));
       row.appendChild(el("span", "w-16 shrink-0 font-semibold " + LEVEL_CLS[e.level], e.level));
@@ -127,6 +198,12 @@
     });
     box.scrollTop = box.scrollHeight;
   }
+  $("dep-log-copy").addEventListener("click", function () {
+    var shown = visibleEntries();
+    if (!shown.length) return;
+    NM.copy(shown.map(function (e) { return e.ts.slice(11, 19) + " " + e.level + " " + e.message; }).join("\n"), $("dep-log-copy"));
+  });
+  $("dep-log-clear").addEventListener("click", function () { logEntries = []; renderLog(); });
 
   function setStatus(s) { var w = $("dep-status"); w.replaceChildren(NM.chip(s, T["status_" + s] || s)); }
 
@@ -144,28 +221,60 @@
       es.close(); es = null;
       $("dep-log-dl").href = "/api/deployments/" + d.deployment_id + "/log.txt";
       $("dep-log-dl").classList.remove("hidden");
-      loadHistory();
+      setStep(4);
+      refreshSummary();
     });
     es.onerror = function () { if (es) { es.close(); es = null; } };
   }
 
+  // ---- Summary strip + deployment history
+  function renderSummary(s) {
+    $("dep-sum-total").textContent = String(s.total);
+    $("dep-sum-sim").textContent = String(s.simulation);
+    $("dep-sum-live").textContent = String(s.live);
+  }
+
+  function loadActiveDevices() {
+    NM.api("/api/devices?status=active").then(function (res) { $("dep-sum-devices").textContent = String(res.items.length); }).catch(function () {});
+  }
+
   function loadHistory() {
     NM.api("/api/deployments").then(function (res) {
+      var items = res.items;
+      renderSummary(res.summary || {
+        total: items.length,
+        simulation: items.filter(function (d) { return d.mode !== "live"; }).length,
+        live: items.filter(function (d) { return d.mode === "live"; }).length,
+      });
       var body = $("dep-history"); body.replaceChildren();
-      if (!res.items.length) { var tr = el("tr"), td = el("td", "p-6 text-center text-slate-400", T.dep_history_empty); td.colSpan = 7; tr.appendChild(td); body.appendChild(tr); }
-      res.items.forEach(function (d) {
-        var tr = el("tr");
+      if (!items.length) { var tr = el("tr"), td = el("td", "p-6 text-center text-slate-400", T.dep_history_empty); td.colSpan = 7; tr.appendChild(td); body.appendChild(tr); }
+      items.forEach(function (d) {
+        var tr = el("tr", "hover:bg-slate-50 dark:hover:bg-slate-800/40");
+        tr.setAttribute("data-mode", d.mode); tr.setAttribute("data-status", d.status);
         tr.appendChild(el("td", "nm-td tabular-nums text-slate-400", String(d.id)));
         tr.appendChild(el("td", "nm-td whitespace-nowrap text-xs", NM.fmtDate(d.created_at)));
-        tr.appendChild(el("td", "nm-td text-xs", (d.device_name || "—") + (d.host ? " · " + d.host : "")));
-        tr.appendChild(el("td", "nm-td text-xs", d.mode === "live" ? T.dep_mode_live : T.dep_mode_sim));
-        var st = el("td", "nm-td"); st.appendChild(NM.chip(d.status, T["status_" + d.status] || d.status)); tr.appendChild(st);
+        var dev = el("td", "nm-td text-xs");
+        dev.appendChild(el("div", "font-medium", (d.device_name || "—") + (d.host ? " · " + d.host : "")));
+        var meta = el("div", "mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-slate-500 dark:text-slate-400");
+        if (VENDOR[d.vendor]) meta.appendChild(el("span", null, VENDOR[d.vendor]));
+        if (d.conversion_id) {
+          var link = el("a", "text-teal-700 hover:underline dark:text-teal-400", T.dep_hist_conversion + " #" + d.conversion_id);
+          link.href = "/history/" + encodeURIComponent(d.conversion_id); meta.appendChild(link);
+        }
+        if (meta.children.length) dev.appendChild(meta);
+        tr.appendChild(dev);
+        var md = el("td", "nm-td whitespace-nowrap");
+        md.appendChild(NM.chip(d.mode === "live" ? "live" : "simulation", d.mode === "live" ? T.dep_mode_live : T.dep_mode_sim, MODE_BADGE));
+        tr.appendChild(md);
+        var st = el("td", "nm-td whitespace-nowrap"); st.appendChild(NM.chip(d.status, T["status_" + d.status] || d.status)); tr.appendChild(st);
         tr.appendChild(el("td", "nm-td tabular-nums", String(d.command_count)));
-        var act = el("td", "nm-td text-right"); var a = el("a", "nm-btn px-2 py-1 text-xs", T.download_log); a.href = "/api/deployments/" + d.id + "/log.txt"; act.appendChild(a); tr.appendChild(act);
+        var act = el("td", "nm-td whitespace-nowrap text-right"); var a = el("a", "nm-btn px-2 py-1 text-xs", T.download_log); a.href = "/api/deployments/" + d.id + "/log.txt"; act.appendChild(a); tr.appendChild(act);
         body.appendChild(tr);
       });
     });
   }
+
+  function refreshSummary() { loadHistory(); loadActiveDevices(); }
 
   $("dep-log-q").addEventListener("input", renderLog);
   document.querySelectorAll("[data-level]").forEach(function (c) { c.addEventListener("change", renderLog); });
@@ -175,5 +284,5 @@
     NM.api("/api/devices/" + preDevice).then(function (d) { $("dep-vendor").value = d.vendor; }).catch(function () {});
   }
   loadConversions();
-  loadHistory();
+  refreshSummary();
 })();

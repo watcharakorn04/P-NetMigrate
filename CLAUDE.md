@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1582 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1612 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -275,7 +275,7 @@ payload) must always pass. Do not weaken or skip them.
 | 1 | Single CLI / File Conversion | `GET /` | `GET /api/health`, `POST /api/prescan`, `POST /api/convert`, `POST /api/convert/selected` | `main.py`, `core/engine.py`, `core/prescan.py` |
 | 2 | Batch File Conversion | `GET /batch` | `POST /api/batch/convert`, `GET /api/batch/{batch_id}`, `GET /api/batch/{batch_id}/download` (zip + `migration_report.txt/.json`) | `routes/batch.py`, `services/batch_service.py` |
 | 3 | Device Inventory (registry only, never reads devices) | `GET /inventory` | `GET/POST /api/devices`, `GET/PUT/DELETE /api/devices/{device_id}` | `routes/inventory.py`, `services/inventory_service.py` |
-| 4 | Configuration Deployment | `GET /deploy` | `POST /api/deploy/plan`, `POST /api/deploy/run`, `GET /api/deploy/jobs/{job_id}/events` (SSE log), `GET /api/deployments`, `GET /api/deployments/{id}`, `GET /api/deployments/{id}/log.txt` | `routes/deploy.py`, `services/deploy_service.py` |
+| 4 | Configuration Deployment | `GET /deploy` | `POST /api/deploy/plan`, `POST /api/deploy/run`, `GET /api/deploy/jobs/{job_id}/events` (SSE log), `GET /api/deployments` (items + whole-table `summary` counts), `GET /api/deployments/{id}`, `GET /api/deployments/{id}/log.txt` | `routes/deploy.py`, `services/deploy_service.py` |
 | 5 | Dashboard & Audit History | `GET /history`, `GET /history/{conversion_id}` | `GET /api/dashboard`, `GET /api/history`, `GET /api/history/export`, `GET /api/history/compare` (**`difflib` version comparison**), `GET/DELETE /api/history/{id}`, `GET /api/history/{id}/diff`, `/download`, `/export`, `POST /api/diff` | `routes/history.py`, `services/history_service.py`, `core/diff.py` |
 | 6 | System Settings & UI | `GET /settings` | `GET /api/settings/coverage` | `routes/settings_page.py`, `i18n*.py`, `web.py` |
 | 7 | Topology Analysis & Configuration Advisory (3-level templates) | `GET /topology` | `POST /api/topology/analyze`, `POST /api/topology/describe` (optional AI prose, sanitized) | `routes/topology.py`, `core/topology.py`, `core/advisory.py` |
@@ -337,7 +337,7 @@ tests/
   helpers.py
   fixtures/                 cisco_tier1.txt  cisco_tier23.txt  cisco_with_secrets.txt
                             huawei_tier1.txt huawei_tier23.txt huawei_with_secrets.txt
-  js/convert_harness.js  js/align_harness.js  js/batch_harness.js  js/inventory_harness.js   Node harnesses running real page scripts (skipped without Node)
+  js/convert_harness.js  js/align_harness.js  js/batch_harness.js  js/inventory_harness.js  js/deploy_harness.js   Node harnesses running real page scripts (skipped without Node)
   test_secret_stripper.py  test_prescan.py  test_tier1_rules.py  test_tier2_rules.py
   test_tier3_rules.py  test_ai_hybrid.py  test_batch.py  test_deploy.py  test_history.py
   test_inventory_hardware.py  test_topology_settings.py  test_web_ui.py  test_ui_samples.py
@@ -350,6 +350,7 @@ tests/
   test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
   test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
   test_bidirectional_guardrails.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
+  test_deploy_ui.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

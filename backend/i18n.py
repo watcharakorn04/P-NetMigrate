@@ -264,6 +264,38 @@ UI: dict[str, dict[str, str]] = {
         "th": "ไปหน้าส่งคำสั่งโดยเลือกอุปกรณ์นี้ไว้ให้ (เริ่มที่โหมดจำลอง)",
         "en": "Open Deployment with this device pre-selected (starts in simulation)",
     },
+    # ---- Configuration Deployment workspace (summary strip, 3-step bar, sample commands, log toolbar)
+    "dep_sum_total": {"th": "การส่งทั้งหมด", "en": "Total deployments"},
+    "dep_sum_total_tip": {
+        "th": "จำนวนการส่งคำสั่งทั้งหมดในประวัติ (ทั้งโหมดจำลองและส่งจริง)",
+        "en": "Every deployment in the history, simulated or live",
+    },
+    "dep_sum_sim": {"th": "โหมดจำลอง", "en": "Simulated"},
+    "dep_sum_live": {"th": "ส่งจริง", "en": "Live pushes"},
+    "dep_sum_devices": {"th": "อุปกรณ์พร้อมใช้งาน", "en": "Active devices"},
+    "dep_sum_devices_tip": {
+        "th": "อุปกรณ์ในทะเบียนที่มีสถานะ ใช้งาน (เลือกเป็นปลายทางได้)",
+        "en": "Inventory devices whose status is Active (ready targets)",
+    },
+    "dep_steps_label": {"th": "ขั้นตอนการส่งคำสั่ง", "en": "Deployment steps"},
+    "dep_stepper_1": {"th": "เลือกชุดคำสั่ง", "en": "Choose configuration"},
+    "dep_stepper_2": {"th": "ตรวจสอบคำสั่งที่กรองแล้ว", "en": "Review filtered plan"},
+    "dep_stepper_3": {"th": "เลือกปลายทางและส่ง", "en": "Select target & execute"},
+    "dep_sample": {"th": "โหลดคำสั่งตัวอย่าง", "en": "Load sample commands"},
+    "dep_sample_tip": {
+        "th": "ใส่คำสั่งแล็บที่ปลอดภัย (VLAN และพอร์ต) ตามผู้ผลิตที่เลือก แล้วกรองคำสั่งให้ทันที",
+        "en": "Fill in safe lab commands (a VLAN and a port) for the selected vendor and build the filtered plan",
+    },
+    "dep_log_copy": {"th": "คัดลอกบันทึก", "en": "Copy log"},
+    "dep_log_copy_tip": {"th": "คัดลอกบรรทัดบันทึกที่แสดงอยู่ (ตามตัวกรอง)", "en": "Copy the log lines currently shown (filters applied)"},
+    "dep_log_clear": {"th": "ล้างหน้าจอ", "en": "Clear console"},
+    "dep_log_clear_tip": {
+        "th": "ล้างบันทึกบนหน้าจอเท่านั้น บันทึกที่เก็บในประวัติยังดาวน์โหลดได้",
+        "en": "Clears the console only; the stored log stays downloadable from the history",
+    },
+    "dep_log_no_match": {"th": "ไม่มีบรรทัดที่ตรงกับตัวกรอง", "en": "No log lines match the filters"},
+    "dep_log_levels": {"th": "กรองตามระดับ", "en": "Filter by level"},
+    "dep_hist_conversion": {"th": "รายการแปลง", "en": "Conversion"},
 }
 
 

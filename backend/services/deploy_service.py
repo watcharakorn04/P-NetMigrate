@@ -319,6 +319,17 @@ def list_deployments(db: Database, limit: int = 50) -> list[dict]:
     return out
 
 
+def deployment_stats(db: Database) -> dict:
+    """Counts over the whole deployments table (the history list itself is capped)."""
+    with db.connect() as conn:
+        r = conn.execute(
+            "SELECT COUNT(*) AS total, "
+            "COALESCE(SUM(mode = 'simulation'), 0) AS simulation, COALESCE(SUM(mode = 'live'), 0) AS live, "
+            "COALESCE(SUM(status = 'success'), 0) AS success, COALESCE(SUM(status = 'failed'), 0) AS failed "
+            "FROM deployments").fetchone()
+    return {k: int(r[k]) for k in ("total", "simulation", "live", "success", "failed")}
+
+
 def get_deployment(db: Database, deployment_id: int) -> Optional[dict]:
     with db.connect() as conn:
         r = conn.execute("SELECT * FROM deployments WHERE id = ?", (deployment_id,)).fetchone()
