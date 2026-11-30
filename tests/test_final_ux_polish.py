@@ -1,6 +1,7 @@
-"""Final UX polish: one-click cross-module pipeline (Single Conversion -> Hardware / Deploy), the Ctrl+K /
-Cmd+K command palette, guided 3-step empty states, the window.showToast helper, and a sidebar that stays
-free of count badges. Every DOM id / data-* attribute the page scripts used before stays in place.
+"""Final UX polish: one-click cross-module pipeline (Single Conversion -> Hardware / Deploy), guided
+3-step empty states, the window.showToast helper, and a sidebar that stays
+free of count badges. v0.6.18 removed the Ctrl+K command palette, its header pill and every global keyboard
+shortcut, so the browser's own shortcuts are never intercepted. Every DOM id / data-* attribute the page scripts used before stays in place.
 """
 
 from __future__ import annotations
@@ -32,9 +33,7 @@ NODE = shutil.which("node")
 
 PAGES = ["/", "/batch", "/inventory", "/deploy", "/history", "/settings", "/topology", "/hardware"]
 NEW_KEYS = ("pipeline_hardware", "pipeline_hardware_tip", "pipeline_deploy", "pipeline_deploy_tip", "pipeline_opening",
-            "cmdk_open", "cmdk_title", "cmdk_placeholder", "cmdk_empty", "cmdk_hint", "cmdk_group_modules",
-            "cmdk_group_actions", "cmdk_theme", "cmdk_lang_en", "cmdk_lang_th", "toast_theme_dark",
-            "toast_theme_light", "toast_copied", "toast_close", "guide_title", "guide_conv_1", "guide_conv_2",
+            "toast_copied", "toast_close", "guide_title", "guide_conv_1", "guide_conv_2",
             "guide_conv_3", "guide_hw_1", "guide_hw_2", "guide_hw_3")
 
 
@@ -51,64 +50,48 @@ def _sidenav(html: str) -> str:
     return html.split('id="sidenav"', 1)[1].split("</nav>", 1)[0]
 
 
-def _palette(html: str) -> str:
-    return html.split('<div id="cmdk"', 1)[1].split('id="nm-toasts"', 1)[0]
+REMOVED_KEYS = ("cmdk_open", "cmdk_title", "cmdk_placeholder", "cmdk_empty", "cmdk_hint", "cmdk_group_modules",
+                "cmdk_group_actions", "cmdk_theme", "cmdk_lang_en", "cmdk_lang_th", "toast_theme_dark",
+                "toast_theme_light", "sidebar_hint")
 
 
 # ----------------------------------------------------------------------------- markup
 
 
-class TestCommandPaletteMarkup:
+class TestShortcutFreeShell:
     @pytest.mark.parametrize("path", PAGES)
-    def test_every_page_has_palette_toasts_and_trigger(self, client, path):
+    def test_every_page_has_toasts_but_no_palette(self, client, path):
         html = client.get(f"{path}?lang=en").text
-        for id_ in ("cmdk", "cmdk-input", "cmdk-list", "cmdk-empty", "cmdk-open", "nm-toasts"):
-            assert html.count(f'id="{id_}"') == 1, (path, id_)
-        assert "data-cmdk " in html and "data-cmdk-backdrop" in html and "data-cmdk-open" in html
-        # the palette script ships after the markup it drives
-        assert html.index('id="cmdk"') < html.index("/static/js/app.js?v=")
+        assert html.count('id="nm-toasts"') == 1, path
+        assert "cmdk" not in html and "Ctrl K" not in html and "Ctrl+K" not in html, path
+        assert "Ctrl+B" not in html and "data-sidebar-kbd" not in html and "<kbd" not in html, path
+        # the toast region ships before the script that fills it
+        assert html.index('id="nm-toasts"') < html.index("/static/js/app.js?v=")
 
-    def test_dialog_and_combobox_semantics(self, client):
-        html = client.get("/?lang=en").text
-        tag = html.split('<div id="cmdk"', 1)[1].split(">", 1)[0]
-        assert 'role="dialog"' in tag and 'aria-modal="true"' in tag and "hidden" in tag
-        inp = html.split('<input id="cmdk-input"', 1)[1].split(">", 1)[0]
-        assert 'role="combobox"' in inp and 'aria-controls="cmdk-list"' in inp
-        assert 'id="cmdk-list" role="listbox"' in html
-
-    def test_lists_eight_modules_theme_and_other_language(self, client):
-        for lang, other in (("en", "th"), ("th", "en")):
-            pal = _palette(client.get(f"/?lang={lang}").text)
-            hrefs = re.findall(r'data-cmdk-href="([^"]+)"', pal)
-            assert hrefs == [m["href"] for m in web.NAV_MODULES]
-            assert pal.count('data-cmdk-action="theme"') == 1
-            assert re.findall(r'data-cmdk-lang="([^"]+)"', pal) == [other]
-            assert pal.count('role="option"') == 10
-            for m in web.NAV_MODULES:
-                assert html_escape(UI[m["key"]][lang], quote=False) in pal
-            assert UI["cmdk_theme"][lang] in pal and UI[f"cmdk_lang_{other}"][lang] in pal
-
-    def test_option_ids_unique(self, client):
-        ids = re.findall(r'<li id="(cmdk-item-[^"]+)"', client.get("/?lang=en").text)
-        assert len(ids) == 10 and len(set(ids)) == 10
-
-    def test_dark_variants(self):
-        pal = (TEMPLATES / "partials" / "command_palette.html").read_text(encoding="utf-8")
-        assert "dark:bg-slate-900" in pal and "dark:aria-selected:bg-teal-500/15" in pal
-        header = (TEMPLATES / "partials" / "header.html").read_text(encoding="utf-8")
-        pill = header.split('id="cmdk-open"', 1)[1].split("</button>", 1)[0]
-        assert "dark:hover:bg-slate-800" in pill and "Ctrl K" in pill
+    def test_palette_partial_removed(self):
+        assert not (TEMPLATES / "partials" / "command_palette.html").exists()
+        toasts = (TEMPLATES / "partials" / "toasts.html").read_text(encoding="utf-8")
+        assert 'id="nm-toasts"' in toasts and "cmdk" not in toasts
 
     def test_header_keeps_existing_controls(self, client):
         html = client.get("/?lang=en").text
         for id_ in ("nav-open", "health-badge", "health-dot", "health-text", "theme-toggle"):
             assert html.count(f'id="{id_}"') == 1, id_
         assert html.count("data-lang-link=") == 2
-        assert html.index('id="cmdk-open"') < html.index('id="health-badge"')
+        assert html.index('id="health-badge"') < html.index("data-lang-link=") < html.index('id="theme-toggle"')
 
-    def test_palette_partial_included_at_column_zero(self):
+    def test_toasts_partial_included_at_column_zero(self):
         base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
-        assert re.search(r'^\{% include "partials/command_palette\.html" %\}', base, re.M)
+        assert re.search(r'^\{% include "partials/toasts\.html" %\}', base, re.M)
+        assert "command_palette" not in base
+
+    def test_removed_keys_are_gone(self):
+        for key in REMOVED_KEYS:
+            assert key not in UI, key
+
+    def test_app_js_has_no_global_shortcuts(self):
+        js = APP_JS.read_text(encoding="utf-8")
+        assert "ctrlKey" not in js and "metaKey" not in js and "cmdk" not in js and "Ctrl+B" not in js
 
 
 class TestSidebarStaysClean:
@@ -210,9 +193,9 @@ class TestI18nAndVersion:
             assert used <= keys, (path.name, used - keys)
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.16"
+        assert web.ASSET_VERSION == "0.6.19"
         html = client.get("/?lang=en").text
-        assert "/static/js/app.js?v=0.6.16" in html and "/static/js/convert.js?v=0.6.16" in html
+        assert "/static/js/app.js?v=0.6.19" in html and "/static/js/convert.js?v=0.6.19" in html
 
 
 # ----------------------------------------------------------------------------- real scripts (Node)
@@ -230,53 +213,18 @@ def shell():
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js not installed")
-class TestCommandPaletteBehaviour:
-    def test_ctrl_k_opens_and_focuses(self, shell):
-        p = shell["palette"]
-        assert p["initially_hidden"] and p["plain_k_ignored"]
-        assert p["ctrl_k_prevented"] and p["ctrl_k_opens"] and p["input_focused"]
-        assert p["all_visible"] == 10 and p["first_selected"] == ["cmdk-item-1"]
-        assert p["activedescendant"] == "cmdk-item-1"
+class TestNoGlobalShortcuts:
+    def test_ctrl_and_cmd_k_reach_the_browser(self, shell):
+        k = shell["shortcuts"]
+        assert k["ctrl_k_ignored"] and k["cmd_k_ignored"] and k["no_navigation"]
 
-    def test_cmd_k_and_toggle(self, shell):
-        p = shell["palette"]
-        assert p["cmd_k_opens"] and p["ctrl_k_toggles_closed"]
+    def test_ctrl_and_cmd_b_reach_the_browser(self, shell):
+        k = shell["shortcuts"]
+        assert k["ctrl_b_ignored"] and k["cmd_b_ignored"] and k["drawer_untouched"]
 
-    def test_arrow_keys_wrap(self, shell):
-        p = shell["palette"]
-        assert p["after_down"] == ["cmdk-item-2"] and p["after_up_wrap"] == ["cmdk-item-lang-th"]
-
-    def test_filter_and_enter_navigates(self, shell):
-        p = shell["palette"]
-        assert p["filter_hard"] == ["cmdk-item-8"] and p["filter_selected"] == ["cmdk-item-8"]
-        assert p["enter_closes"] and p["assigned_after_enter"] == ["/hardware"]
-        assert p["reopen_resets_query"] and p["deploy_href"] == "/deploy"
-        assert p["number_filter"] == ["cmdk-item-4"]
-
-    def test_no_match(self, shell):
-        p = shell["palette"]
-        assert p["no_match_empty_shown"] and p["no_match_selected"] == [] and p["no_match_enter_noop"]
-
-    def test_escape_backdrop_and_pill(self, shell):
-        p = shell["palette"]
-        assert p["escape_closes"] and p["escape_restores_focus"]
-        assert p["pill_opens"] and p["backdrop_closes"]
-
-    def test_theme_action(self, shell):
-        p = shell["palette"]
-        assert p["theme_dark"] and p["theme_saved"] == "dark" and p["theme_closed"]
-        assert "DARK_ON" in p["theme_toast"]
-
-    def test_language_action_keeps_query(self, shell):
-        p = shell["palette"]
-        assert p["lang_visible"] == ["cmdk-item-lang-th"]
-        assert p["lang_url"] == "/hardware?conversion=42&lang=th" and p["lang_event"]
-
-    def test_mouse_and_click(self, shell):
-        p = shell["palette"]
-        assert p["mouse_selected"] == ["cmdk-item-3"]
-        assert p["click_href"] == "/topology" and p["click_closes"]
-        assert p["kbd_text"] == "Ctrl K"
+    def test_plain_keys_and_no_palette_lookup(self, shell):
+        k = shell["shortcuts"]
+        assert k["plain_keys_ignored"] and k["no_palette_lookup"]
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js not installed")

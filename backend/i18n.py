@@ -63,7 +63,7 @@ UI: dict[str, dict[str, str]] = {
     "nav_m7": {"th": "วิเคราะห์โทโพโลยี", "en": "Topology Analysis"},
     "nav_m8": {"th": "ตรวจความเข้ากันได้ฮาร์ดแวร์", "en": "Hardware Compatibility"},
     "menu": {"th": "เมนู", "en": "Menu"},
-    # sidebar toggle (header button + Ctrl+B / Cmd+B): drawer below lg, mini rail at lg and up
+    # sidebar toggle (header button #nav-open): drawer below lg, mini rail at lg and up
     "sidebar_toggle": {"th": "แสดง/ซ่อนแถบเมนู", "en": "Toggle sidebar"},
     "sidebar_open": {"th": "เปิดเมนู", "en": "Open menu"},
     "sidebar_close": {"th": "ปิดเมนู", "en": "Close menu"},
@@ -530,24 +530,12 @@ UI: dict[str, dict[str, str]] = {
     "topo_link_protocols": {"th": "โปรโตคอล", "en": "Protocols"},
     "topo_vlan_multi": {"th": "หลายอุปกรณ์", "en": "Multi-device"},
     "topo_vlan_single": {"th": "อุปกรณ์เดียว", "en": "Single device"},
-    # ---- Final UX polish: cross-module pipeline, command palette, guided empty states, toasts
+    # ---- Final UX polish: cross-module pipeline, guided empty states, toasts
     "pipeline_hardware": {"th": "ตรวจฮาร์ดแวร์", "en": "Check Hardware"},
     "pipeline_hardware_tip": {"th": "ตรวจความเข้ากันได้ของพอร์ตสำหรับผลการแปลงนี้", "en": "Check port compatibility for this conversion"},
     "pipeline_deploy": {"th": "ติดตั้งคอนฟิก", "en": "Deploy"},
     "pipeline_deploy_tip": {"th": "เปิดหน้าติดตั้งคอนฟิกโดยเลือกผลการแปลงนี้ไว้แล้ว", "en": "Open deployment with this conversion pre-selected"},
     "pipeline_opening": {"th": "กำลังเปิดโมดูลถัดไป…", "en": "Opening the next module…"},
-    "cmdk_open": {"th": "ค้นหาคำสั่ง", "en": "Search commands"},
-    "cmdk_title": {"th": "แผงคำสั่ง", "en": "Command palette"},
-    "cmdk_placeholder": {"th": "พิมพ์เพื่อค้นหาโมดูลหรือคำสั่ง…", "en": "Type to search modules or actions…"},
-    "cmdk_empty": {"th": "ไม่พบคำสั่งที่ตรงกัน", "en": "No matching commands"},
-    "cmdk_hint": {"th": "↑↓ เลือก · Enter เปิด · Esc ปิด", "en": "↑↓ to navigate · Enter to open · Esc to close"},
-    "cmdk_group_modules": {"th": "โมดูล", "en": "Modules"},
-    "cmdk_group_actions": {"th": "การตั้งค่า", "en": "Actions"},
-    "cmdk_theme": {"th": "สลับธีมสว่าง/มืด", "en": "Toggle light/dark theme"},
-    "cmdk_lang_en": {"th": "เปลี่ยนภาษาเป็น English", "en": "Switch language to English"},
-    "cmdk_lang_th": {"th": "เปลี่ยนภาษาเป็นภาษาไทย", "en": "Switch language to Thai (ไทย)"},
-    "toast_theme_dark": {"th": "เปลี่ยนเป็นธีมมืดแล้ว", "en": "Dark theme on"},
-    "toast_theme_light": {"th": "เปลี่ยนเป็นธีมสว่างแล้ว", "en": "Light theme on"},
     "toast_copied": {"th": "คัดลอกไปยังคลิปบอร์ดแล้ว", "en": "Copied to clipboard"},
     "toast_close": {"th": "ปิดการแจ้งเตือน", "en": "Dismiss notification"},
     "guide_title": {"th": "เริ่มต้นใน 3 ขั้นตอน", "en": "Get started in 3 steps"},
@@ -563,7 +551,6 @@ UI: dict[str, dict[str, str]] = {
     "nav_group_migration": {"th": "การย้ายคอนฟิก", "en": "Migration"},
     "nav_group_operations": {"th": "การปฏิบัติงาน", "en": "Operations"},
     "nav_group_analysis": {"th": "วิเคราะห์และระบบ", "en": "Analysis & System"},
-    "sidebar_hint": {"th": "เพื่อแสดง/ซ่อนแถบเมนู", "en": "to toggle the sidebar"},
     # ---- v0.6.16 Settings: coverage search / export, labelled theme control
     "set_cov_search": {"th": "ค้นหากลุ่มกฎ…", "en": "Search rule groups…"},
     "set_cov_search_label": {"th": "ค้นหาในตารางความครอบคลุมของกฎ", "en": "Search the rule coverage matrix"},

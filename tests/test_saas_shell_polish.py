@@ -1,9 +1,9 @@
 """v0.6.16 final UI/UX polish.
 
-Shell: a desktop version pill beside the brand, a Command Bar pill with a keycap-style `Ctrl K`, a clickable AI status
+Shell: a desktop version pill beside the brand, a clickable AI status
 pill (links to /settings) with a live-pulse dot, a segmented EN | TH switcher, sidebar groups (Migration 1–2,
-Operations 3–5, Analysis & System 6–8) drawn by separate divider <li> items, and a `Ctrl+B` footer hint that hides in
-the w-16 mini rail. Pages: Settings coverage search + Export JSON + labelled Light / Dark control, Hardware catalogue
+Operations 3–5, Analysis & System 6–8) drawn by separate divider <li> items. v0.6.18 removed the Command Bar pill
+(`Ctrl K`) and the `Ctrl+B` footer hint, so the sidebar is clean from top to bottom. Pages: Settings coverage search + Export JSON + labelled Light / Dark control, Hardware catalogue
 search + selected-row highlight, Topology Copy for the AI explanation + a quick filter across both advisory configs.
 Every existing id / data-* attribute stays and the sidebar links keep exactly number + icon + label.
 """
@@ -39,7 +39,7 @@ API_KEY = "sk-test-NeverLeakThisKey-0616"
 PAGES = ["/", "/batch", "/inventory", "/deploy", "/history", "/settings", "/topology", "/hardware"]
 NEW_KEYS = (
     "app_version_tip", "health_open_settings", "nav_group_migration", "nav_group_operations", "nav_group_analysis",
-    "sidebar_hint", "set_cov_search", "set_cov_search_label", "set_cov_export", "set_cov_export_tip",
+    "set_cov_search", "set_cov_search_label", "set_cov_export", "set_cov_export_tip",
     "set_cov_exported", "set_cov_none", "set_theme_light", "set_theme_dark", "hw_cat_search", "hw_cat_search_label",
     "hw_cat_none", "hw_selected", "hw_selected_toast", "topo_ai_copy", "topo_ai_copy_tip", "topo_ai_copy_empty",
     "adv_filter", "adv_filter_label", "adv_filter_count", "adv_filter_none",
@@ -67,8 +67,8 @@ PRESERVED_DATA = {
     "/topology": ("data-topo-samples", 'data-topo-export="json"', 'data-topo-export="svg"',
                   'data-adv-copy="cisco_ios_xe"', 'data-adv-download="huawei_vrp"'),
 }
-SHELL_IDS = ("nav-open", "nav-backdrop", "sidenav", "cmdk-open", "health-badge", "health-dot", "health-text",
-             "theme-toggle", "cmdk", "cmdk-input", "nm-toasts", "main-content")
+SHELL_IDS = ("nav-open", "nav-backdrop", "sidenav", "health-badge", "health-dot", "health-text",
+             "theme-toggle", "nm-toasts", "main-content")
 
 
 def _client(key: str = "") -> TestClient:
@@ -140,28 +140,23 @@ class TestTopbar:
     @pytest.mark.parametrize("path", PAGES)
     def test_shell_ids_once_per_page(self, client, path):
         html = client.get(f"{path}?lang=en").text
-        for id_ in SHELL_IDS + ("app-version", "health-pulse", "sidenav-footer"):
+        for id_ in SHELL_IDS + ("app-version", "health-pulse"):
             assert html.count(f'id="{id_}"') == 1, (path, id_)
 
     def test_version_pill_desktop_only_next_to_brand(self, client):
         html = client.get("/?lang=en").text
         pill = _tag(html, 'id="app-version"')
         assert {"hidden", "md:inline-flex", "font-mono", "dark:bg-slate-800"} <= _classes(pill)
-        assert f">v{web.ASSET_VERSION}</span>" in html and web.ASSET_VERSION == "0.6.16"
+        assert f">v{web.ASSET_VERSION}</span>" in html and web.ASSET_VERSION == "0.6.19"
         assert f'title="{UI["app_version_tip"]["en"]}"' in pill and "data-app-version" in pill
         # right after the brand link, before the controls on the right
-        assert html.index('href="/" class="flex min-w-0') < html.index('id="app-version"') < html.index('id="cmdk-open"')
+        assert html.index('href="/" class="flex min-w-0') < html.index('id="app-version"') < html.index('id="health-badge"')
         brand = html.split('href="/" class="flex min-w-0', 1)[1].split("</a>", 1)[0]
         assert "app-version" not in brand
 
-    def test_command_bar_pill_and_keycap(self, client):
+    def test_no_command_bar_pill(self, client):
         html = client.get("/?lang=en").text
-        cls = _classes(_tag(html, 'id="cmdk-open"'))
-        assert {"bg-slate-100/80", "dark:bg-slate-800/80", "sm:rounded-full", "md:min-w-[13rem]"} <= cls
-        assert {"p-1.5", "rounded-md", "sm:px-2.5", "sm:py-1"} <= cls                 # compact icon below sm (v0.6.15)
-        pill = html.split('id="cmdk-open"', 1)[1].split("</button>", 1)[0]
-        kbd = re.search(r'<kbd data-cmdk-kbd class="([^"]*)">Ctrl K</kbd>', pill).group(1).split()
-        assert {"hidden", "sm:inline", "border-b-2", "font-mono", "bg-white", "dark:bg-slate-900"} <= set(kbd)
+        assert 'id="cmdk-open"' not in html and "data-cmdk-kbd" not in html and "Ctrl K" not in html
 
     @pytest.mark.parametrize("lang", ["en", "th"])
     def test_ai_status_pill_links_to_settings_with_pulse(self, client, lang):
@@ -233,30 +228,27 @@ class TestSidebarGroups:
         assert nav.count('aria-current="page"') == 1
 
     @pytest.mark.parametrize("lang", ["en", "th"])
-    def test_footer_shortcut_hint(self, client, lang):
+    def test_sidebar_has_no_footer_hint(self, client, lang):
         html = client.get(f"/?lang={lang}").text
         nav = _sidenav(html)
         assert {"flex", "flex-col"} <= _classes(_tag(html, 'id="sidenav"'))
-        footer = nav.split('id="sidenav-footer"', 1)[1]
-        assert {"nm-sidebar-footer", "mt-auto", "border-t", "dark:border-slate-800"} <= _classes(_tag(nav, 'id="sidenav-footer"'))
-        assert re.search(r"<kbd data-sidebar-kbd[^>]*>Ctrl\+B</kbd>", footer)
-        assert UI["sidebar_hint"][lang] in footer
-        assert nav.index("</ul>") < nav.index('id="sidenav-footer"')
+        assert 'id="sidenav-footer"' not in html and "data-sidebar-kbd" not in nav and "<kbd" not in nav
+        assert "Ctrl+B" not in nav and nav.rstrip().endswith("</ul>")
 
     def test_rail_hides_group_labels_and_footer_keeps_dividers(self, client):
         html = client.get("/?lang=en").text
         css = html.split("@media (min-width: 1024px) {", 1)[1].split("\n    }", 1)[0]
-        assert re.search(r"html\.nm-sidebar-collapsed #sidenav \.nm-nav-group-label,\s*"
-                         r"html\.nm-sidebar-collapsed #sidenav \.nm-sidebar-footer \{ display: none; \}", css)
+        assert "html.nm-sidebar-collapsed #sidenav .nm-nav-group-label { max-height: 0; opacity: 0;" in css   # v0.6.19 fades out
+        assert "nm-sidebar-footer" not in css
         assert ".nm-nav-divider" in css and "nm-nav-divider { display: none" not in css
 
     def test_groups_come_from_nav_modules(self):
         starts = [(i + 1, m["group"]) for i, m in enumerate(web.NAV_MODULES) if m.get("group")]
         assert starts == [(1, "nav_group_migration"), (3, "nav_group_operations"), (6, "nav_group_analysis")]
 
-    def test_app_js_mac_hint_never_touches_links(self):
+    def test_app_js_has_no_shortcut_hint_and_never_touches_links(self):
         js = APP_JS.read_text(encoding="utf-8")
-        assert '"[data-sidebar-kbd]"' in js and "⌘B" in js
+        assert "data-sidebar-kbd" not in js and "⌘B" not in js and "Ctrl+B" not in js
         assert "data-nav" not in js and "innerHTML" not in js
 
 
@@ -289,7 +281,7 @@ class TestSettingsMarkup:
         html = keyed_client.get("/settings?lang=en").text
         blob = html.split('<script type="application/json" id="set-coverage-data">', 1)[1].split("</script>", 1)[0]
         data = json.loads(blob)
-        assert data["version"] == "0.6.16" and data["lang"] == "en" and len(data["rows"]) == 10
+        assert data["version"] == "0.6.19" and data["lang"] == "en" and len(data["rows"]) == 10
         assert set(data["rows"][0]) == {"tier", "key", "group", "c2h_percent", "h2c_percent", "not_supported"}
         assert API_KEY not in html and API_KEY[-4:] not in blob
 
@@ -504,7 +496,7 @@ class TestI18nAndPreserved:
             assert "dark:bg-slate-950" in _tag(src, marker) and "dark:border-slate-700" in _tag(src, marker)
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.16"
+        assert web.ASSET_VERSION == "0.6.19"
         for path, script in (("/settings", "settings"), ("/hardware", "hardware"), ("/topology", "topology")):
             html = client.get(f"{path}?lang=en").text
-            assert f"/static/js/{script}.js?v=0.6.16" in html and "/static/js/app.js?v=0.6.16" in html
+            assert f"/static/js/{script}.js?v=0.6.19" in html and "/static/js/app.js?v=0.6.19" in html

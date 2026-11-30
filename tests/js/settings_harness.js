@@ -28,7 +28,7 @@ function node(tag, id) {
 const nodes = {};
 const byId = (id) => (nodes[id] = nodes[id] || node("div", id));
 // the safe diagnostics blob exactly as settings.html renders it
-byId("set-diag-data").textContent = JSON.stringify({ version: "0.6.16", llm_api_key_configured: true, llm_model: "gpt-4o-mini",
+byId("set-diag-data").textContent = JSON.stringify({ version: "0.6.19", llm_api_key_configured: true, llm_model: "gpt-4o-mini",
   rule_coverage_percent: 100, storage_rows: { conversions: 2, devices: 1, deployments: 0 } });
 ["set-health-refresh", "set-health-copy", "set-diag-copy"].forEach((id) => { byId(id).textContent = id; });
 
@@ -40,7 +40,7 @@ const rows = [[1, "cov_system"], [1, "cov_ospf"], [2, "cov_rip"], [3, "cov_bgp"]
   tr.setAttribute("data-search", SEARCH[key] + " " + key + " tier " + tier); return tr;   // as settings.html renders it
 });
 // v0.6.16: the coverage export blob and the labelled Light / Dark buttons
-byId("set-coverage-data").textContent = JSON.stringify({ version: "0.6.16", lang: "en", overall_percent: 100,
+byId("set-coverage-data").textContent = JSON.stringify({ version: "0.6.19", lang: "en", overall_percent: 100,
   rows: [{ tier: 1, key: "cov_system", group: "System", c2h_percent: 100, h2c_percent: 100, not_supported: "" }] });
 byId("set-coverage-empty").classList.add("hidden");
 const themeBtns = ["light", "dark"].map((m) => { const b = node("button"); b.setAttribute("data-theme-set", m); b.setAttribute("aria-pressed", "false"); return b; });

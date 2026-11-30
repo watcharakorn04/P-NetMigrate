@@ -1,6 +1,6 @@
-// Shared shell behaviour: theme toggle, language links, live API health badge, collapsible sidebar
-// (mobile drawer / desktop mini rail, Ctrl+B / Cmd+B),
-// toast notifications (window.showToast) and the Ctrl+K / Cmd+K command palette.
+// Shared shell behaviour (spring-like motion, honours prefers-reduced-motion): theme toggle, language links, live API health badge,
+// collapsible sidebar (mobile drawer / desktop mini rail, driven only by the header toggle #nav-open) and toast notifications
+// (window.showToast). v0.6.19 motion: page entrance + first-load card cascade. v0.6.18: no global keyboard shortcuts, so standard browser shortcuts are never intercepted.
 (function () {
   "use strict";
   var T = window.NM_I18N || {};
@@ -18,6 +18,10 @@
     error: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
   };
   var TOAST_MAX = 4;
+  var TOAST_EXIT_MS = 240;   // matches --nm-dur-toast-out (.nm-toast-leaving / nmToastOut) in partials/styles.html
+  function reducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+  }
   function showToast(message, kind, timeout) {
     var region = document.getElementById("nm-toasts");
     if (!region || message === undefined || message === null || message === "") return null;
@@ -40,7 +44,16 @@
     close.textContent = "×";
     toast.appendChild(icon); toast.appendChild(text); toast.appendChild(close);
     var gone = false;
-    function dismiss() { if (gone) return; gone = true; toast.remove(); }
+    // Enter: the .nm-toast keyframe (nmToastIn). Exit: slide/fade out via .nm-toast-leaving, then leave the DOM.
+    // With prefers-reduced-motion the toast is removed at once.
+    function dismiss() {
+      if (gone) return;
+      gone = true;
+      if (reducedMotion()) { toast.remove(); return; }
+      toast.classList.add("nm-toast-leaving");
+      toast.setAttribute("aria-hidden", "true");
+      setTimeout(function () { toast.remove(); }, TOAST_EXIT_MS);
+    }
     close.addEventListener("click", dismiss);
     region.appendChild(toast);
     if (region.children.length > TOAST_MAX && region.children[0] !== toast) region.children[0].remove();
@@ -48,6 +61,14 @@
     return toast;
   }
   window.showToast = showToast;
+
+  // ---- First-load cascade: drop .nm-stagger from #main-content once its panels have faded up
+  // (longest delay 300ms + 420ms keyframe), so panels revealed later appear without replaying it.
+  var STAGGER_DONE_MS = 900;
+  var mainEl = document.getElementById("main-content");
+  if (mainEl && mainEl.classList.contains("nm-stagger")) {
+    setTimeout(function () { mainEl.classList.remove("nm-stagger"); }, reducedMotion() ? 0 : STAGGER_DONE_MS);
+  }
 
   // ---- Light / Dark theme (persisted in localStorage)
   function toggleTheme() {
@@ -65,92 +86,8 @@
     });
   });
 
-  // ---- Language switch from script (command palette): keeps the other query parameters
-  function switchLang(code) {
-    document.dispatchEvent(new CustomEvent("nm:before-lang-switch"));
-    var params = new URLSearchParams(location.search);
-    params.set("lang", code);
-    location.assign(location.pathname + "?" + params.toString() + (location.hash || ""));
-  }
-
-  // ---- Command palette (Ctrl+K / Cmd+K): jump to a module, toggle theme, switch language
-  var pal = document.getElementById("cmdk");
-  if (pal && pal.getAttribute("data-cmdk") != null) initPalette(pal);
-  function initPalette(pal) {
-    var input = document.getElementById("cmdk-input");
-    var empty = document.getElementById("cmdk-empty");
-    var items = Array.prototype.slice.call(pal.querySelectorAll("[data-cmdk-item]"));
-    var active = -1, lastFocus = null;
-    var nav = window.navigator || {};
-    if (/Mac|iPhone|iPad/.test(nav.platform || nav.userAgent || "")) {
-      document.querySelectorAll("[data-cmdk-kbd]").forEach(function (k) { k.textContent = "⌘ K"; });
-    }
-
-    function shown() { return items.filter(function (i) { return !i.classList.contains("hidden"); }); }
-    function isOpen() { return !pal.classList.contains("hidden"); }
-    function setActive(idx) {
-      var v = shown();
-      active = v.length ? (idx + v.length) % v.length : -1;
-      items.forEach(function (i) { i.setAttribute("aria-selected", v[active] === i ? "true" : "false"); });
-      if (active < 0) { input.setAttribute("aria-activedescendant", ""); return; }
-      input.setAttribute("aria-activedescendant", v[active].id);
-      if (v[active].scrollIntoView) v[active].scrollIntoView({ block: "nearest" });
-    }
-    function filter() {
-      var terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      items.forEach(function (i) {
-        var hay = (i.getAttribute("data-cmdk-text") || "").toLowerCase();
-        i.classList.toggle("hidden", !terms.every(function (t) { return hay.indexOf(t) !== -1; }));
-      });
-      empty.classList.toggle("hidden", shown().length > 0);
-      setActive(0);
-    }
-    function open() {
-      lastFocus = document.activeElement;
-      setNav(false);
-      pal.classList.remove("hidden");
-      input.value = "";
-      filter();
-      input.focus();
-    }
-    function close(restore) {
-      pal.classList.add("hidden");
-      if (restore !== false && lastFocus && lastFocus.focus) lastFocus.focus();
-    }
-    function run(item) {
-      if (!item) return;
-      var href = item.getAttribute("data-cmdk-href"), action = item.getAttribute("data-cmdk-action");
-      close(!href && action !== "lang");
-      if (href) location.assign(href);
-      else if (action === "theme") showToast(toggleTheme() ? T.toast_theme_dark : T.toast_theme_light, "success");
-      else if (action === "lang") switchLang(item.getAttribute("data-cmdk-lang"));
-    }
-
-    input.addEventListener("input", filter);
-    items.forEach(function (i) {
-      i.addEventListener("click", function () { run(i); });
-      i.addEventListener("mousemove", function () { var idx = shown().indexOf(i); if (idx !== active) setActive(idx); });
-    });
-    var backdropEl = pal.querySelector("[data-cmdk-backdrop]");
-    if (backdropEl) backdropEl.addEventListener("click", function () { close(); });
-    document.querySelectorAll("[data-cmdk-open]").forEach(function (b) { b.addEventListener("click", open); });
-    document.addEventListener("keydown", function (e) {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
-        e.preventDefault();
-        if (isOpen()) close(); else open();
-        return;
-      }
-      if (!isOpen()) return;
-      if (e.key === "Escape") { e.preventDefault(); close(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); setActive(active + 1); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active - 1); }
-      else if (e.key === "Enter") { e.preventDefault(); run(shown()[active]); }
-      else if (e.key === "Tab") { e.preventDefault(); input.focus(); }   // keep focus inside the dialog
-    });
-  }
-
   // ---- Sidebar: slide-over drawer below lg (1024px), collapsible icon-only mini rail at lg and up.
-  // The header toggle (#nav-open) and Ctrl+B / Cmd+B pick the behaviour from the viewport width; the rail state
+  // The header toggle (#nav-open) picks the behaviour from the viewport width; the rail state
   // lives in <html class="nm-sidebar-collapsed"> (restored before first paint by partials/theme_init.html) and in
   // localStorage["nm_sidebar_collapsed"]. The sidebar's links are never modified (no count badges).
   var nav = document.getElementById("sidenav");
@@ -177,11 +114,7 @@
     }
     openBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
     openBtn.setAttribute("aria-label", label);
-    openBtn.setAttribute("title", label + " (" + (isMac() ? "⌘B" : "Ctrl+B") + ")");
-  }
-  function isMac() {
-    var n = window.navigator || {};
-    return /Mac|iPhone|iPad/.test(n.platform || n.userAgent || "");
+    openBtn.setAttribute("title", label);
   }
   function setNav(open) {            // mobile slide-over drawer
     if (!nav) return;
@@ -214,12 +147,8 @@
     var t = e && e.target;
     if (navOpen && t && t.closest && t.closest("a")) setNav(false);
   });
-  document.addEventListener("keydown", function (e) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "B")) {
-      if (pal && !pal.classList.contains("hidden")) return;   // the command palette owns the keyboard while open
-      e.preventDefault();
-      toggleSidebar();
-    } else if (e.key === "Escape" && navOpen) {
+  document.addEventListener("keydown", function (e) {   // Escape closes the mobile drawer (no other keys are handled)
+    if (e.key === "Escape" && navOpen) {
       e.preventDefault();
       setNav(false);
     }
@@ -230,7 +159,6 @@
     else if (desktopMq.addListener) desktopMq.addListener(onViewportChange);
   }
   syncToggle();
-  if (isMac()) document.querySelectorAll("[data-sidebar-kbd]").forEach(function (k) { k.textContent = "⌘B"; });
   window.NMSidebar = { toggle: toggleSidebar, setOpen: setNav, setCollapsed: setCollapsed,
                        isOpen: function () { return navOpen; }, isCollapsed: isCollapsed };
 

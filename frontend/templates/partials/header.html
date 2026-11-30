@@ -1,9 +1,9 @@
   <!-- Top bar -->
   <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
     <div class="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4">
-      <!-- Sidebar toggle (Ctrl+B / Cmd+B): slide-over drawer below lg, icon-only mini rail at lg and up (app.js) -->
+      <!-- Sidebar toggle: slide-over drawer below lg, icon-only mini rail at lg and up (app.js) -->
       <button id="nav-open" type="button" data-sidebar-toggle aria-controls="sidenav" aria-expanded="false"
-              title="{{ t('sidebar_toggle') }} (Ctrl+B)" aria-label="{{ t('sidebar_toggle') }}"
+              title="{{ t('sidebar_toggle') }}" aria-label="{{ t('sidebar_toggle') }}"
               data-label-open="{{ t('sidebar_open') }}" data-label-close="{{ t('sidebar_close') }}"
               data-label-collapse="{{ t('sidebar_collapse') }}" data-label-expand="{{ t('sidebar_expand') }}"
               class="-ml-1 shrink-0 rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
@@ -24,14 +24,6 @@
             class="hidden shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 ring-1 ring-inset ring-slate-200 md:inline-flex dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700">v{{ asset_v }}</span>
 
       <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <!-- Command palette trigger (Ctrl+K / Cmd+K) -->
-        <button id="cmdk-open" type="button" data-cmdk-open title="{{ t('cmdk_open') }} (Ctrl+K)" aria-label="{{ t('cmdk_open') }}" aria-haspopup="dialog" aria-controls="cmdk"
-                class="inline-flex items-center gap-2 rounded-md bg-slate-100/80 p-1.5 text-xs text-slate-500 ring-1 ring-inset ring-slate-200/80 transition-colors sm:rounded-full sm:px-2.5 sm:py-1 md:min-w-[13rem] hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 dark:bg-slate-800/80 dark:text-slate-400 dark:ring-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-          <svg class="h-4 w-4 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
-          <span class="hidden md:mr-auto md:inline">{{ t('cmdk_open') }}</span>
-          <kbd data-cmdk-kbd class="hidden rounded border border-b-2 border-slate-300 bg-white px-1.5 py-px font-mono text-[10px] font-semibold text-slate-500 shadow-[inset_0_-1px_0_rgba(15,23,42,0.06)] sm:inline dark:border-slate-600 dark:bg-slate-900 dark:text-slate-400">Ctrl K</kbd>
-        </button>
-
         <!-- Live API health badge (module 6.1): links to System Settings, live-pulse dot while AI is ready (app.js) -->
         <a id="health-badge" href="/settings" data-health-link title="{{ t('health_open_settings') }}"
            class="hidden items-center gap-2 rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-500 transition-colors hover:border-teal-300 hover:bg-teal-50/60 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 sm:inline-flex dark:border-slate-700 dark:text-slate-400 dark:hover:border-teal-700 dark:hover:bg-teal-500/10 dark:hover:text-slate-200">

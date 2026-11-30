@@ -6,7 +6,7 @@
 ระบบแปลงไฟล์ตั้งค่าอุปกรณ์เครือข่ายแบบสองทิศทาง **Cisco IOS / IOS-XE ⇄ Huawei VRP** สำหรับโปรโตคอล **IPv4**
 พัฒนาตามข้อเสนอโครงงานพิเศษ [`691114-ทก1`](691114-ทก1.md) (ทก.01) ซึ่งเป็นเอกสารอ้างอิงหลักของโครงงาน
 
-> **สถานะ:** พัฒนาครบทั้ง 8 โมดูลแล้ว (Milestone 1–5) และผ่านการทดสอบ `pytest` ทั้งหมด **1489 รายการ**
+> **สถานะ:** เวอร์ชันล่าสุด **`v0.6.19`** พัฒนาครบทั้ง 8 โมดูลแล้ว (Milestone 1–5) และผ่านการทดสอบ `pytest` ทั้งหมด **2063 รายการ**
 
 ---
 
@@ -18,7 +18,7 @@
 4. [โหมดการแปลง 3 แบบ](#4-โหมดการแปลง-3-แบบ)
 5. [นโยบายความปลอดภัย: ไม่เติมคำสั่งเอง](#5-นโยบายความปลอดภัย-ไม่เติมคำสั่งเอง)
 6. [มาตรการความปลอดภัยของข้อมูลลับและการ Deploy](#6-มาตรการความปลอดภัยของข้อมูลลับและการ-deploy)
-7. [ความสามารถทั้ง 8 โมดูล](#7-ความสามารถทั้ง-8-โมดูล)
+7. [ความสามารถทั้ง 8 โมดูลและส่วนติดต่อผู้ใช้](#7-ความสามารถทั้ง-8-โมดูลและส่วนติดต่อผู้ใช้)
 8. [เทคโนโลยีที่ใช้](#8-เทคโนโลยีที่ใช้)
 9. [การติดตั้งและเริ่มต้นใช้งาน](#9-การติดตั้งและเริ่มต้นใช้งาน)
 10. [การทดสอบอัตโนมัติ](#10-การทดสอบอัตโนมัติ)
@@ -209,23 +209,54 @@ Tunnel และ ATM interface รวมถึงรายการ "ไม่�
 
 ---
 
-## 7. ความสามารถทั้ง 8 โมดูล
+## 7. ความสามารถทั้ง 8 โมดูลและส่วนติดต่อผู้ใช้
+
+เมนูด้านซ้ายแบ่งโมดูลเป็น 3 กลุ่ม: **การย้ายระบบ** (โมดูล 1–2), **การปฏิบัติงาน** (โมดูล 3–5) และ **การวิเคราะห์และระบบ** (โมดูล 6–8)
 
 | # | โมดูล | หน้าเว็บ | API หลัก |
 |---|---|---|---|
-| 1 | แปลง CLI / ไฟล์เดี่ยว | `/` | `POST /api/prescan`, `POST /api/convert`, `POST /api/convert/selected`, `GET /api/health` |
-| 2 | แปลงไฟล์แบบกลุ่ม (Batch) | `/batch` | `POST /api/batch/convert`, `GET /api/batch/{batch_id}`, `GET /api/batch/{batch_id}/download` (zip + `migration_report.txt/.json`) |
-| 3 | ทะเบียนอุปกรณ์ (บันทึกข้อมูลเท่านั้น ไม่อ่านค่าจากอุปกรณ์) | `/inventory` | `GET/POST /api/devices`, `GET/PUT/DELETE /api/devices/{device_id}` |
+| 1 | แปลง CLI / ไฟล์เดี่ยว (Single Conversion) | `/` | `POST /api/prescan`, `POST /api/convert`, `POST /api/convert/selected`, `GET /api/health` |
+| 2 | แปลงไฟล์แบบกลุ่ม (Batch Conversion) | `/batch` | `POST /api/batch/convert`, `GET /api/batch/{batch_id}`, `GET /api/batch/{batch_id}/download` (zip + `migration_report.txt/.json`) |
+| 3 | ทะเบียนอุปกรณ์ (Device Inventory) | `/inventory` | `GET/POST /api/devices`, `GET/PUT/DELETE /api/devices/{device_id}` |
 | 4 | นำค่าตั้งไปใช้งาน (Deployment) | `/deploy` | `POST /api/deploy/plan`, `POST /api/deploy/run`, `GET /api/deploy/jobs/{job_id}/events` (SSE log), `GET /api/deployments` |
-| 5 | แดชบอร์ดและประวัติการตรวจสอบ | `/history`, `/history/{conversion_id}` | `GET /api/dashboard`, `GET /api/history`, `GET /api/history/compare` (เปรียบเทียบเวอร์ชันด้วย `difflib`), `GET /api/history/{id}/diff`, `POST /api/diff` |
-| 6 | ตั้งค่าระบบและ UI | `/settings` | `GET /api/settings/coverage` |
-| 7 | วิเคราะห์ Topology และคำแนะนำการตั้งค่า (เทมเพลต 3 ระดับ) | `/topology` | `POST /api/topology/analyze`, `POST /api/topology/describe` (คำอธิบายจาก AI แบบกรองความลับ) |
-| 8 | ตรวจสอบความเข้ากันได้ของฮาร์ดแวร์ (กฎล้วน 4 ผลตัดสิน) | `/hardware` | `GET /api/hardware/catalog`, `POST /api/hardware/check` |
+| 5 | แดชบอร์ดและประวัติการตรวจสอบ (Dashboard & Audit History) | `/history`, `/history/{conversion_id}` | `GET /api/dashboard`, `GET /api/history`, `GET /api/history/compare` (เปรียบเทียบเวอร์ชันด้วย `difflib`), `GET /api/history/{id}/diff`, `POST /api/diff` |
+| 6 | ตั้งค่าระบบและสถานะ API (Settings & API Health) | `/settings` | `GET /api/settings/coverage`, `GET /api/health` |
+| 7 | วิเคราะห์ Topology และคำแนะนำการตั้งค่า (Topology Analysis) | `/topology` | `POST /api/topology/analyze`, `POST /api/topology/describe` (คำอธิบายจาก AI แบบกรองความลับ) |
+| 8 | ตรวจสอบความเข้ากันได้ของฮาร์ดแวร์ (Hardware Compatibility) | `/hardware` | `GET /api/hardware/catalog`, `POST /api/hardware/check` |
 
-**ส่วนติดต่อผู้ใช้ (UI)**
+### รายละเอียดแต่ละโมดูล
 
-- รองรับ **2 ภาษา ไทย / อังกฤษ** ทุกหน้า (`backend/i18n.py`, `backend/i18n_pages.py`)
-- รองรับธีม **Light / Dark** (Tailwind `darkMode: "class"`) บันทึกใน `localStorage["netmigrate-theme"]` และใช้ก่อนการแสดงผลครั้งแรกใน `frontend/templates/partials/theme_init.html`
+1. **แปลง CLI / ไฟล์เดี่ยว:** วางคำสั่งหรืออัปโหลดไฟล์ ระบบตรวจจับผู้ผลิตอัตโนมัติ รัน Pre-scan เพื่อแสดง % ที่กฎครอบคลุม
+   แล้วแปลงตามโหมดที่เลือก (`hybrid` / `rule_only` / `ai_only`) ผลลัพธ์แสดงเทียบบรรทัดต่อบรรทัดพร้อมป้ายกำกับที่มา
+   ผู้ใช้เลือกบรรทัด `แปลงไม่ได้` เพื่อส่งให้ AI เองได้ และดาวน์โหลดหรือคัดลอกผลลัพธ์ได้ทันที
+2. **แปลงไฟล์แบบกลุ่ม:** อัปโหลดไฟล์ `.zip` (หรือโหลดชุดตัวอย่าง) ระบบอ่านในหน่วยความจำ แปลงทุกไฟล์ `.txt` / `.cfg`
+   และให้ดาวน์โหลด zip ผลลัพธ์พร้อมรายงาน `migration_report.txt` / `.json` ไฟล์ที่ถูกข้าม (เข้ารหัส ไบนารี ชื่อไม่ปลอดภัย) แสดงพร้อมเหตุผล
+3. **ทะเบียนอุปกรณ์:** บันทึกข้อมูลอุปกรณ์ (ชื่อ ผู้ผลิต รุ่น ที่อยู่ IP) เพื่อใช้ในโมดูลอื่น เป็นทะเบียนเท่านั้น
+   **ไม่อ่านค่าจากอุปกรณ์** และไม่มีคอลัมน์ username/password แต่ละแถวมีปุ่ม `ตรวจฮาร์ดแวร์` (Check HW) และ `ส่งคำสั่ง` (Deploy)
+4. **นำค่าตั้งไปใช้งาน:** สร้างแผน deploy ที่กรองเหลือเฉพาะคำสั่ง `มาจากกฎ` / `ระบบสร้างขึ้นเอง` แสดงรายการทั้งหมดให้ยืนยันก่อน
+   ค่าเริ่มต้นคือ **โหมดจำลอง** ส่วนโหมดจริงใช้ Netmiko กับ lab node ของ EVE-NG เท่านั้น ติดตาม log แบบสดผ่าน SSE และดาวน์โหลด log ได้
+5. **แดชบอร์ดและประวัติการตรวจสอบ:** สถิติการแปลงและการ deploy ประวัติที่กรองข้อมูลลับแล้ว ดู diff ก่อน/หลัง
+   เปรียบเทียบสองเวอร์ชันด้วย `difflib` และส่งออก / ดาวน์โหลดผลย้อนหลังได้
+6. **ตั้งค่าระบบและสถานะ API:** แสดงสถานะ AI engine (มี API key หรือไม่ ชื่อโมเดล) ตารางความครอบคลุมของกฎ Tier 1–3 ทั้งสองทิศทาง
+   พร้อมช่องค้นหาและส่งออก JSON ตัวเลือกภาษาและธีม ป้าย `AI ready` บนแถบด้านบนจะพามาที่หน้านี้
+7. **วิเคราะห์ Topology:** วิเคราะห์ไฟล์ config หลายไฟล์ด้วยกฎ เพื่อค้นหาลิงก์ระหว่างอุปกรณ์ แสดงตารางลิงก์ ส่งออก JSON / SVG
+   และสร้างเทมเพลตคำแนะนำการตั้งค่า **3 ระดับ** สำหรับทั้ง Cisco และ Huawei (มีคำอธิบายจาก AI แบบกรองความลับเป็นตัวเลือก)
+8. **ตรวจสอบความเข้ากันได้ของฮาร์ดแวร์:** เทียบพอร์ตที่ผลการแปลงใช้กับแคตตาล็อกรุ่นอุปกรณ์ด้วยกฎล้วน (deterministic)
+   ให้ผลตัดสิน **4 ระดับ** ค้นหาในแคตตาล็อกได้ และรับผลการแปลงที่ส่งต่อมาจากโมดูลอื่นผ่าน `?conversion=<id>`
+
+### ฟีเจอร์เด่นของส่วนติดต่อผู้ใช้
+
+- **เชื่อมการทำงานข้ามโมดูล:** หลังแปลงเสร็จ กดปุ่ม `ตรวจฮาร์ดแวร์` (Check Hardware) หรือ `ติดตั้งคอนฟิก` (Deploy)
+  เพื่อเปิดโมดูล 8 หรือโมดูล 4 โดยเลือกผลการแปลงนั้นไว้แล้ว ในหน้าทะเบียนอุปกรณ์ก็มีปุ่ม `Check HW` และ `Deploy` ต่อแถวเช่นกัน
+- **Sidebar ย่อ-ขยายได้:** ควบคุมด้วยปุ่มบนแถบด้านบน (`#nav-open`) เพียงปุ่มเดียว บนจอกว้าง (ตั้งแต่ 1024px) จะย่อเหลือแถบไอคอน
+  (`w-16`) และจำสถานะไว้ใน `localStorage` บนมือถือจะเปิดเป็น **Slide-over Drawer** พร้อมพื้นหลังมืด ปิดได้ด้วยการกดพื้นหลัง
+  ปุ่ม `Esc` หรือการเลือกลิงก์ ตั้งแต่ `v0.6.18` ไม่มีปุ่มค้นหาคำสั่งและไม่มีคีย์ลัด (`Ctrl+K`, `Ctrl+B`) เพื่อไม่ให้ชนกับคีย์ลัดของเบราว์เซอร์
+- **2 ภาษา ไทย / อังกฤษ:** ทุกหน้าและทุกข้อความแจ้งเตือน สลับได้ด้วยปุ่ม `EN | TH` บนแถบด้านบน (`backend/i18n.py`, `backend/i18n_pages.py`)
+- **โหมดสว่าง / มืด (Light / Dark):** Tailwind `darkMode: "class"` บันทึกใน `localStorage["netmigrate-theme"]` และใช้ก่อนแสดงผลครั้งแรก
+  (`frontend/templates/partials/theme_init.html`) จึงไม่มีหน้าจอกะพริบ
+- **ความปลอดภัยเป็นอันดับแรก:** รหัสผ่าน ชื่อผู้ใช้ คีย์ และ community string ถูก**ตัดออกเสมอก่อนประมวลผล** ก่อนบันทึก
+  ก่อนส่ง AI และก่อน deploy (ดูหัวข้อ 6) ข้อมูล SSH สำหรับ deploy อยู่ในหน่วยความจำเท่านั้น
+- **แอนิเมชันที่นุ่มนวล:** ใช้เส้นโค้งเดียว `--nm-ease` ทั้งระบบ เปลี่ยนหน้าแบบเลื่อนขึ้นพร้อมการ์ดที่ไล่ปรากฏทีละใบ ข้อความใน Sidebar ค่อย ๆ จางขณะย่อ/ขยาย การ์ดสรุปยกตัวเมื่อชี้ และปิดแอนิเมชันอัตโนมัติเมื่อผู้ใช้ตั้งค่า `prefers-reduced-motion`
 
 ---
 
@@ -235,7 +266,7 @@ Tunnel และ ATM interface รวมถึงรายการ "ไม่�
 |---|---|
 | ภาษา | Python 3.11+ |
 | Web framework | FastAPI + Uvicorn, Jinja2 templates, `python-multipart` |
-| UI | Tailwind CSS (CDN), JavaScript ล้วนแยกตามหน้า (`frontend/static/js/`) |
+| UI | Tailwind CSS 3.4.16 (CDN), JavaScript ล้วนแยกตามหน้า (`frontend/static/js/`), ฟอนต์ Inter + IBM Plex Sans Thai + JetBrains Mono |
 | ฐานข้อมูล | SQLite ไฟล์เดียว ผ่าน `sqlite3` ของ stdlib (`backend/db.py`) |
 | การตั้งค่า | `pydantic-settings` + `python-dotenv` |
 | LLM client | `httpx` เชื่อมต่อ endpoint ที่เข้ากันได้กับ **OpenAI** Chat Completions (และ Google Gemini REST API) |
@@ -313,11 +344,11 @@ LLM_MODEL=gemini-2.5-flash
 .venv\Scripts\python -m pytest -q
 ```
 
-- ปัจจุบันผ่านการทดสอบทั้งหมด **1489 รายการ**
+- ปัจจุบัน (`v0.6.19`) ผ่านการทดสอบทั้งหมด **2063 รายการ** (`2063 passed`)
 - `tests/conftest.py` สร้างไฟล์ SQLite ชั่วคราวแยกให้ทุกการทดสอบ ฐานข้อมูลจริง `netmigrate.db` **จะไม่ถูกแตะต้อง**
 - การทดสอบ AI ใช้ translator จำลอง ไม่เรียก LLM endpoint จริง
 - มีการทดสอบยืนยันว่าไม่มีข้อมูลลับรั่วไหล (ข้อความที่ส่ง AI, ไฟล์ผลลัพธ์รวมคอมเมนต์, แถวใน SQLite, payload สำหรับ deploy)
-- การทดสอบ JS ใน `tests/js/` จะถูกข้ามอัตโนมัติหากไม่ได้ติดตั้ง Node.js
+- Node harness ใน `tests/js/` รันสคริปต์หน้าเว็บจริงกับ DOM จำลอง และจะถูกข้ามอัตโนมัติหากไม่ได้ติดตั้ง Node.js
 - พัฒนาแบบ TDD: เขียนการทดสอบที่ล้มเหลวก่อนเขียนกฎทุกครั้ง
 
 ---
@@ -361,19 +392,24 @@ frontend/                   ส่วน Frontend (หน้าเว็บอ�
     base.html               โครงหน้าหลัก (head, body, block title/content/scripts) + include partial
     partials/               ชิ้นส่วนที่ใช้ร่วมกันทุกหน้า:
                             theme_init.html (ธีม Light/Dark ก่อนแสดงผล), styles.html (Tailwind, ฟอนต์,
-                            class กลาง nm-*), header.html (แถบบน), sidenav.html (เมนู 8 โมดูล), footer.html
+                            class กลาง nm-*, แอนิเมชัน), header.html (แถบบน), sidenav.html (เมนู 8 โมดูล),
+                            footer.html, toasts.html (ข้อความแจ้งเตือนมุมขวาล่าง), convert_tabs.html,
+                            guided_empty.html (ขั้นตอนแนะนำเมื่อยังไม่มีข้อมูล)
   static/                   ให้บริการที่ /static
     js/                     สคริปต์ประจำแต่ละหน้า
-    samples/                cisco_sample.txt, huawei_sample.txt
+    samples/                cisco_sample.txt, huawei_sample.txt, batch/ (ชุดตัวอย่างสำหรับหน้า Batch)
 tests/
   conftest.py               SQLite ชั่วคราวต่อการทดสอบ
   helpers.py
   fixtures/                 ไฟล์ config ตัวอย่าง Cisco / Huawei (tier1, tier23, with_secrets)
-  js/convert_harness.js     Node harness ทดสอบสคริปต์หน้าเว็บจริง
+  js/*_harness.js           Node harness ทดสอบสคริปต์หน้าเว็บจริง (convert, align, batch, inventory, deploy,
+                            history, settings, hardware, topology, shell)
   test_*.py                 ชุดทดสอบ: secret stripper, prescan, กฎ Tier 1–3, AI/hybrid, batch, deploy,
                             history, inventory/hardware, topology/settings, web UI และการตรวจขั้นสุดท้าย
                             ฝั่ง Cisco (test_cisco_target_postprocessing.py), SNMPv3 (test_snmpv3_polish.py)
                             Huawei AAA view (test_huawei_aaa_view.py) และตัวตรวจขั้นสุดท้ายสองทิศทาง
                             สำหรับ ai_only / hybrid (test_bidirectional_guardrails.py)
-                            และโครงสร้าง Backend / Frontend + partial ของ base.html (test_frontend_layout.py)
+                            โครงสร้าง Backend / Frontend + partial ของ base.html (test_frontend_layout.py)
+                            และ UI ของทุกหน้า, shell แบบ responsive, แอนิเมชัน (test_*_ui.py,
+                            test_responsive_shell.py, test_saas_shell_polish.py, test_ui_motion.py)
 ```

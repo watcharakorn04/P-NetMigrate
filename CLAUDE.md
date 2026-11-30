@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **2030 `pytest` tests pass**.
+**Status: feature-complete, `ASSET_VERSION = "0.6.19"`.** Milestones 1–5 are done and **2063 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -21,15 +21,30 @@ Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No oth
 All 8 modules are implemented. Every page has a bilingual **TH/EN** UI (`backend/i18n.py`,
 `backend/i18n_pages.py`) and **Light/Dark** themes (Tailwind `darkMode: "class"`, saved in
 `localStorage["netmigrate-theme"]` and applied before first paint in `frontend/templates/partials/theme_init.html`).
-The shell is responsive: the header toggle `#nav-open` (and `Ctrl+B` / `Cmd+B`, `app.js`) opens the sidebar as a
+The shell is responsive: the header toggle `#nav-open` (the only trigger, `app.js`) opens the sidebar as a
 slide-over drawer with a dimmed backdrop below `lg` (1024px; closes on backdrop click, `Escape` or a link click) and
 collapses it to an icon-only mini rail (`w-16`, native `title` tooltips) at `lg` and up, saved in
 `localStorage["nm_sidebar_collapsed"]` and restored before first paint as `<html class="nm-sidebar-collapsed">`.
 Sidebar links never get count badges or extra elements (number + icon + label only). The 8 modules are grouped
-(Migration 1–2, Operations 3–5, Analysis & System 6–8, `web.NAV_MODULES[i]["group"]`) by separate divider `<li>` items, and
-`#sidenav-footer` (`mt-auto`) shows a `Ctrl+B` hint; group labels and the footer hide in the mini rail. The top bar has a
-desktop version pill (`#app-version`, `v{{ asset_v }}`), a Command Bar pill with a keycap `Ctrl K`, the AI status pill
-(`#health-badge`, links to `/settings`, live-pulse `#health-pulse` while AI is ready) and a segmented EN | TH switcher.
+(Migration 1–2, Operations 3–5, Analysis & System 6–8, `web.NAV_MODULES[i]["group"]`) by separate divider `<li>` items;
+group labels hide in the mini rail. The top bar has a desktop version pill (`#app-version`, `v{{ asset_v }}`), then on the
+right only the AI status pill (`#health-badge`, links to `/settings`, live-pulse `#health-pulse` while AI is ready), a
+segmented EN | TH switcher and the theme toggle. **No global keyboard shortcuts (v0.6.18):** there is no command palette,
+no search pill, no `Ctrl+K` / `Ctrl+B` listener and no sidebar footer hint, so standard browser shortcuts are never
+intercepted; `app.js` only handles `Escape` to close the mobile drawer. Do not reintroduce them.
+Motion (v0.6.19, `partials/styles.html`): one spring-like curve `--nm-ease: cubic-bezier(0.22, 1, 0.36, 1)`;
+`#sidenav` uses `transition-all duration-[340ms] ease-[cubic-bezier(0.22,1,0.36,1)]` and its number/label/group heading
+fade + slide over 250ms (`--nm-dur-label`; the mini rail never uses `display: none`, labels go `position: absolute` +
+`opacity: 0`, the icon is centred by padding). `#nav-backdrop` fades opacity + backdrop blur in over 250ms (`nmBackdropIn`).
+`#main-content` has the 380ms `nm-page-enter` entrance (`translateY(14px) scale(0.992)`) plus `nm-stagger`: its top-level
+`> div` / `> section` / `> form` cascade in (`nmStaggerIn`, 420ms, 55ms steps); `app.js` removes `nm-stagger` after
+`STAGGER_DONE_MS` (900ms) so panels revealed later don't replay it. Toasts (`#nm-toasts`, `partials/toasts.html`,
+`window.showToast`) enter in 280ms from `translateY(16px) scale(0.95)` and get `.nm-toast-leaving` (240ms, `TOAST_EXIT_MS`
+in `app.js`) before removal. `.nm-btn*` / sidebar links have `transition-all duration-200` + `active:scale-[0.98]`,
+sidebar links also `hover:translate-x-0.5`; KPI tiles (`.nm-kpi` on the history tiles, every `dl[id$="-summary"] > div`)
+lift with `hover:-translate-y-0.5 hover:shadow-md`. Entrances use `backwards` fill (no lingering transform). Open/closed
+state is still the `hidden` class. Under `prefers-reduced-motion: reduce` keyframes are off, transitions are 0.01ms and
+toasts are removed at once (spinners keep running).
 
 **Stack** (Python 3.11+, see [requirements.txt](requirements.txt)):
 
@@ -334,7 +349,7 @@ frontend/                   UI only (no Python): served by the backend, see fron
                             config, fonts, nm-* component classes)  header.html (top bar)
                             sidenav.html (8-module nav: mobile drawer / desktop mini rail)  footer.html
                             convert_tabs.html (Single/Batch switcher, included by both pages)
-                            command_palette.html (Ctrl+K / Cmd+K palette + #nm-toasts region, window.showToast)
+                            toasts.html (#nm-toasts region filled by window.showToast in app.js)
                             guided_empty.html (guided_steps macro: 3-step empty states, Single + Hardware)
     convert_single.html  batch.html  inventory.html  deploy.html
     history.html  history_detail.html  settings.html  topology.html  hardware.html
@@ -348,25 +363,30 @@ tests/
   helpers.py
   fixtures/                 cisco_tier1.txt  cisco_tier23.txt  cisco_with_secrets.txt
                             huawei_tier1.txt huawei_tier23.txt huawei_with_secrets.txt
-  js/convert_harness.js  js/align_harness.js  js/batch_harness.js  js/inventory_harness.js  js/deploy_harness.js  js/history_harness.js  js/settings_harness.js  js/hardware_harness.js  js/topology_harness.js  js/shell_harness.js   Node harnesses running real page scripts (skipped without Node)
-  test_secret_stripper.py  test_prescan.py  test_tier1_rules.py  test_tier2_rules.py
-  test_tier3_rules.py  test_ai_hybrid.py  test_batch.py  test_deploy.py  test_history.py
-  test_inventory_hardware.py  test_topology_settings.py  test_web_ui.py  test_ui_samples.py
-  test_ai_translator.py  test_huawei_accuracy.py  test_hybrid_verification.py
-  test_two_tuple_ports.py  test_medium_verification.py  test_banner_stp_vlan_order.py
-  test_enterprise_verification.py  test_enterprise_guardrails.py
+  js/                       Node harnesses running the real page scripts against a stub DOM (skipped without Node):
+                            align_harness.js  batch_harness.js  convert_harness.js  deploy_harness.js
+                            hardware_harness.js  history_harness.js  inventory_harness.js  settings_harness.js
+                            shell_harness.js (app.js: no shortcuts, toasts, NM.copy, sidebar)  topology_harness.js
+  # core, rules and security
+  test_secret_stripper.py  test_prescan.py  test_tier1_rules.py  test_tier2_rules.py  test_tier3_rules.py
+  test_ai_hybrid.py  test_ai_translator.py  test_ai_only_safeguards.py  test_hybrid_verification.py
+  test_huawei_accuracy.py  test_two_tuple_ports.py  test_medium_verification.py  test_banner_stp_vlan_order.py
+  test_enterprise_verification.py  test_enterprise_guardrails.py  test_enterprise_core_upgrades.py
   test_final_refinements.py  test_rule_refinements_round3.py  test_vrp_precision_polish.py
-  test_ai_only_safeguards.py  test_vrp_semantic_refinements.py  test_enterprise_core_upgrades.py
-  test_cisco_target_refinements.py  test_huawei_cisco_medium_refinements.py
-  test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
-  test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
-  test_bidirectional_guardrails.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
+  test_vrp_semantic_refinements.py  test_cisco_target_refinements.py  test_cisco_target_postprocessing.py
+  test_huawei_cisco_medium_refinements.py  test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
+  test_snmpv3_polish.py  test_huawei_aaa_view.py  test_bidirectional_guardrails.py
+  # modules and services
+  test_batch.py  test_deploy.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
+  # web UI
+  test_web_ui.py  test_ui_samples.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
   test_deploy_ui.py  test_history_ui.py  test_settings_ui.py  test_hardware_ui.py  test_topology_ui.py
   test_final_ux_polish.py  test_visual_inventory_polish.py  test_deploy_dashboard_polish.py
-  test_responsive_shell.py  test_saas_shell_polish.py
+  test_responsive_shell.py  test_saas_shell_polish.py  test_ui_motion.py
 ```
 
-Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.
+Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` (currently `"0.6.19"`) on any UI/JS change and update
+the version assertions in `tests/` (`grep -rn '0.6.19' tests`).
 Partials are included at column 0 (`{% include "partials/x.html" %}`) because each partial keeps its
 own indentation; keep it that way so the rendered HTML stays unchanged. UI text lives in
 `backend/i18n.py` / `backend/i18n_pages.py` (the backend also translates warnings with it), not in

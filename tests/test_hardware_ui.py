@@ -137,8 +137,8 @@ class TestHardwareMarkup:
             assert UI[key][lang] in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.16"
-        assert "/static/js/hardware.js?v=0.6.16" in client.get("/hardware?lang=en").text
+        assert web.ASSET_VERSION == "0.6.19"
+        assert "/static/js/hardware.js?v=0.6.19" in client.get("/hardware?lang=en").text
 
 
 class TestI18n:

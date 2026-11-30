@@ -134,8 +134,8 @@ class TestTopologyMarkup:
             assert html_lib.escape(UI[key][lang], quote=False) in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.16"
-        assert "/static/js/topology.js?v=0.6.16" in client.get("/topology?lang=en").text
+        assert web.ASSET_VERSION == "0.6.19"
+        assert "/static/js/topology.js?v=0.6.19" in client.get("/topology?lang=en").text
 
 
 class TestI18n:

@@ -1,4 +1,4 @@
-"""v0.6.15 responsive, collapsible shell: a header sidebar toggle (+ Ctrl+B / Cmd+B) that opens a slide-over drawer
+"""v0.6.15 responsive, collapsible shell: a header sidebar toggle (the only trigger since v0.6.18; no keyboard shortcut) that opens a slide-over drawer
 with a dimmed backdrop below lg (1024px) and collapses the sidebar to an icon-only mini rail at lg and up (persisted in
 localStorage["nm_sidebar_collapsed"], restored before first paint), a compact mobile top bar, and responsive content
 containers on all 8 modules. Every existing id / data-* attribute stays, and the sidebar links stay free of count badges.
@@ -31,8 +31,8 @@ NODE = shutil.which("node")
 
 PAGES = ["/", "/batch", "/inventory", "/deploy", "/history", "/settings", "/topology", "/hardware"]
 SIDEBAR_KEYS = ("sidebar_toggle", "sidebar_open", "sidebar_close", "sidebar_collapse", "sidebar_expand")
-SHELL_IDS = ("nav-open", "nav-backdrop", "sidenav", "cmdk-open", "health-badge", "health-dot", "health-text",
-             "theme-toggle", "cmdk", "cmdk-input", "nm-toasts")
+SHELL_IDS = ("nav-open", "nav-backdrop", "sidenav", "health-badge", "health-dot", "health-text",
+             "theme-toggle", "nm-toasts")
 
 
 @pytest.fixture
@@ -69,7 +69,7 @@ class TestSidebarToggleMarkup:
         for id_ in SHELL_IDS:
             assert html.count(f'id="{id_}"') == 1, (path, id_)
         header = html.split('<header class="sticky', 1)[1].split("</header>", 1)[0]
-        assert header.count("data-lang-link=") == 2 and "data-cmdk-open" in header and 'id="main-content"' in html
+        assert header.count("data-lang-link=") == 2 and "cmdk" not in header and 'id="main-content"' in html
 
     def test_toggle_visible_at_every_width(self, client):
         btn = _tag(client.get("/?lang=en").text, 'id="nav-open"')
@@ -77,13 +77,13 @@ class TestSidebarToggleMarkup:
         assert "lg:hidden" not in cls and "hidden" not in cls
         assert 'type="button"' in btn and "data-sidebar-toggle" in btn
         assert 'aria-controls="sidenav"' in btn and 'aria-expanded="false"' in btn
-        assert "(Ctrl+B)" in btn
+        assert "Ctrl+B" not in btn and "⌘" not in btn
 
     @pytest.mark.parametrize("lang", ["en", "th"])
     def test_toggle_labels_translated(self, client, lang):
         btn = _tag(client.get(f"/?lang={lang}").text, 'id="nav-open"')
         assert f'aria-label="{UI["sidebar_toggle"][lang]}"' in btn
-        assert f'title="{UI["sidebar_toggle"][lang]} (Ctrl+B)"' in btn
+        assert f'title="{UI["sidebar_toggle"][lang]}"' in btn
         for name in ("open", "close", "collapse", "expand"):
             assert f'data-label-{name}="{UI["sidebar_" + name][lang]}"' in btn, name
 
@@ -111,7 +111,7 @@ class TestDrawerAndRailMarkup:
         nav = _classes(_tag(client.get("/?lang=en").text, 'id="sidenav"'))
         assert {"fixed", "inset-y-0", "left-0", "-translate-x-full", "lg:translate-x-0", "lg:sticky", "lg:top-14"} <= nav
         assert {"w-72", "max-w-[85vw]", "lg:w-64", "xl:w-72", "lg:shrink-0"} <= nav
-        assert {"transition-[transform,width]", "duration-200", "overflow-x-hidden"} <= nav
+        assert {"transition-all", "duration-[340ms]", "ease-[cubic-bezier(0.22,1,0.36,1)]", "overflow-x-hidden"} <= nav
         assert {"dark:bg-slate-900", "dark:border-slate-800"} <= nav
 
     def test_drawer_sits_above_backdrop_above_header(self, client):
@@ -133,9 +133,10 @@ class TestDrawerAndRailMarkup:
         html = client.get("/?lang=en").text
         css = html.split("@media (min-width: 1024px) {", 1)[1].split("\n    }", 1)[0]
         assert "html.nm-sidebar-collapsed #sidenav { width: 4rem; }" in css           # Tailwind w-16
-        assert re.search(r"html\.nm-sidebar-collapsed #sidenav \.nm-nav-num,\s*html\.nm-sidebar-collapsed #sidenav "
-                         r"\.nm-nav-label \{ display: none; \}", css)
-        assert "justify-content: center" in css
+        # v0.6.19: number and label fade/slide out (animatable) instead of display:none
+        assert re.search(r"html\.nm-sidebar-collapsed #sidenav \.nm-nav-num \{[^}]*width: 0;[^}]*opacity: 0;", css)
+        assert re.search(r"html\.nm-sidebar-collapsed #sidenav \.nm-nav-label \{[^}]*position: absolute;[^}]*opacity: 0;", css)
+        assert "html.nm-sidebar-collapsed #sidenav .nm-nav-link { gap: 0; padding-left: 1rem; padding-right: 0; }" in css   # icon centred
         assert "prefers-reduced-motion" in html
 
     def test_rail_restored_before_first_paint(self, client):
@@ -173,16 +174,12 @@ class TestResponsiveHeader:
         tag = html[html.rindex("<span", 0, i):i]
         assert {"hidden", "sm:block"} <= _classes(tag)
 
-    def test_search_compacts_to_icon_button(self, client):
+    def test_no_search_trigger_in_top_bar(self, client):
         html = client.get("/?lang=en").text
-        pill = html.split('id="cmdk-open"', 1)[1].split("</button>", 1)[0]
-        cls = _classes(_tag(html, 'id="cmdk-open"'))
-        assert {"p-1.5", "rounded-md", "sm:rounded-full", "sm:px-2.5", "sm:py-1"} <= cls
-        label = re.search(r'<span class="([^"]*)">' + re.escape(UI["cmdk_open"]["en"]), pill).group(1).split()
-        assert "hidden" in label and "md:inline" in label
-        kbd = re.search(r'<kbd data-cmdk-kbd class="([^"]*)"', pill).group(1).split()
-        assert "hidden" in kbd and "sm:inline" in kbd
-        assert 'aria-label="' + UI["cmdk_open"]["en"] + '"' in _tag(html, 'id="cmdk-open"')
+        header = html.split('<header class="sticky', 1)[1].split("</header>", 1)[0]
+        assert "cmdk" not in header and "<kbd" not in header and "Ctrl K" not in header
+        right = header.split('<div class="ml-auto', 1)[1]
+        assert right.index('id="health-badge"') < right.index("data-lang-link=") < right.index('id="theme-toggle"')
 
     def test_top_bar_never_wraps(self, client):
         html = client.get("/?lang=en").text
@@ -242,9 +239,9 @@ class TestI18nAndVersion:
             assert all(d[k] == UI[k][lang] for k in SIDEBAR_KEYS)
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.16"
+        assert web.ASSET_VERSION == "0.6.19"
         html = client.get("/?lang=en").text
-        assert "/static/js/app.js?v=0.6.16" in html
+        assert "/static/js/app.js?v=0.6.19" in html
 
     def test_app_js_never_writes_to_sidebar_links(self):
         js = APP_JS.read_text(encoding="utf-8")
@@ -274,7 +271,7 @@ class TestMobileDrawerBehaviour:
     def test_closed_initially(self, sidebar):
         m = sidebar["mobile_initial"]
         assert not m["open"] and not m["backdrop"]
-        assert m["btn"] == {"expanded": "false", "label": "Open menu", "title": "Open menu (Ctrl+B)"}
+        assert m["btn"] == {"expanded": "false", "label": "Open menu", "title": "Open menu"}
 
     def test_toggle_opens_drawer_with_backdrop(self, sidebar):
         m = sidebar["mobile_after_click"]
@@ -294,8 +291,8 @@ class TestMobileDrawerBehaviour:
     def test_link_click_closes(self, sidebar):
         assert sidebar["link_click_closes"] and sidebar["non_link_click_keeps_open"]
 
-    def test_palette_and_drawer_cooperate(self, sidebar):
-        assert sidebar["ctrl_b_ignored_while_palette_open"] and sidebar["palette_closes_drawer"]
+    def test_ctrl_b_never_toggles_drawer(self, sidebar):
+        assert sidebar["ctrl_b_never_toggles"] == {"open_kept": True, "closed_kept": True}
 
     def test_mobile_never_touches_rail_preference(self, sidebar):
         assert sidebar["mobile_never_sets_rail"]
@@ -309,20 +306,11 @@ class TestMobileDrawerBehaviour:
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js not installed")
-class TestShortcutBehaviour:
-    def test_ctrl_b_and_cmd_b(self, sidebar):
-        assert sidebar["ctrl_b_prevented"] and sidebar["ctrl_b_opens"] and sidebar["cmd_b_closes"]
-
-    def test_other_combinations_ignored(self, sidebar):
-        assert sidebar["plain_b_ignored"] and sidebar["ctrl_shift_b_ignored"] and sidebar["ctrl_alt_b_ignored"]
-
-
-@pytest.mark.skipif(NODE is None, reason="Node.js not installed")
 class TestDesktopRailBehaviour:
     def test_expanded_initially(self, sidebar):
         d = sidebar["desktop_initial"]
         assert not d["rail"]
-        assert d["btn"] == {"expanded": "true", "label": "Collapse sidebar", "title": "Collapse sidebar (Ctrl+B)"}
+        assert d["btn"] == {"expanded": "true", "label": "Collapse sidebar", "title": "Collapse sidebar"}
 
     def test_toggle_collapses_and_persists(self, sidebar):
         d = sidebar["desktop_after_click"]
@@ -333,10 +321,8 @@ class TestDesktopRailBehaviour:
         d = sidebar["desktop_expand"]
         assert not d["rail"] and d["saved"] == "0" and d["btn"]["label"] == "Collapse sidebar"
 
-    def test_shortcut_toggles_rail(self, sidebar):
-        assert sidebar["desktop_ctrl_b_prevented"]
-        assert sidebar["desktop_ctrl_b"] == {"rail": True, "saved": "1"}
-        assert sidebar["desktop_cmd_b"] == {"rail": False, "saved": "0"}
+    def test_ctrl_b_never_toggles_rail(self, sidebar):
+        assert sidebar["desktop_ctrl_b_ignored"]
 
     def test_escape_does_not_expand_rail(self, sidebar):
         assert sidebar["desktop_escape_keeps_rail"]

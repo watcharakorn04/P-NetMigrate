@@ -93,9 +93,9 @@ class TestGlobalVisuals:
             assert link.count("<span") == 2
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.16"
+        assert web.ASSET_VERSION == "0.6.19"
         html = client.get("/inventory?lang=en").text
-        assert "/static/js/inventory.js?v=0.6.16" in html and "/static/js/app.js?v=0.6.16" in html
+        assert "/static/js/inventory.js?v=0.6.19" in html and "/static/js/app.js?v=0.6.19" in html
 
 
 class TestInventoryMarkup:

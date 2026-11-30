@@ -1,7 +1,7 @@
 // Runs the real frontend/static/js/app.js (+ hardware.js) against a stub DOM and prints one JSON report:
-// Ctrl+K / Cmd+K command palette (filter, ArrowUp/ArrowDown/Enter/Escape, theme, language), the
+// no global keyboard shortcuts (v0.6.18: Ctrl/Cmd+K and Ctrl/Cmd+B are left to the browser), the
 // window.showToast helper, NM.copy toasts, /hardware?conversion=<id> pre-selection, the collapsible sidebar
-// (mobile slide-over drawer, desktop mini rail + localStorage, Ctrl+B / Cmd+B, viewport switch), and that the
+// (mobile slide-over drawer, desktop mini rail + localStorage, header toggle only, viewport switch), and that the
 // shell never touches the sidebar's links (no count badges).
 // usage: node shell_harness.js <app.js> <hardware.js> [listed|missing]
 //   listed:  the pre-selected conversion is in /api/history (default)
@@ -39,8 +39,8 @@ function node(tag, id) {
     appendChild(c) { this.children.push(c); c.parent = this; return c; },
     replaceChildren() { this.children = []; },
     remove() { this.removed = true; if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); },
-    querySelectorAll(sel) { return sel === "[data-cmdk-item]" ? items : []; },
-    querySelector(sel) { return sel === "[data-cmdk-backdrop]" ? backdrop : null; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
   };
   return n;
 }
@@ -48,25 +48,9 @@ function node(tag, id) {
 const nodes = {};
 const byId = (id) => (nodes[id] = nodes[id] || node(id === "hw-conversion" ? "select" : "div", id));
 
-// ---- palette markup, mirroring partials/command_palette.html
-const pal = byId("cmdk"); pal.attrs["data-cmdk"] = ""; pal.classList.add("hidden");
-const input = byId("cmdk-input"); input.tagName = "INPUT";
-byId("cmdk-empty").classList.add("hidden");
-const backdrop = node("div"); backdrop.attrs["data-cmdk-backdrop"] = "";
 const NAV = [["Single CLI / File Conversion", "/"], ["Batch File Conversion", "/batch"], ["Device Inventory", "/inventory"],
   ["Configuration Deployment", "/deploy"], ["Dashboard & Audit History", "/history"], ["System Settings", "/settings"],
   ["Topology Analysis", "/topology"], ["Hardware Compatibility", "/hardware"]];
-const items = NAV.map(([label, href], i) => {
-  const li = node("li", "cmdk-item-" + (i + 1)); li.attrs["data-cmdk-item"] = ""; li.attrs["data-cmdk-href"] = href;
-  li.attrs["data-cmdk-text"] = `${label} ${href} ${i + 1}`; li.attrs["aria-selected"] = "false"; return li;
-});
-const themeItem = node("li", "cmdk-item-theme"); themeItem.attrs["data-cmdk-item"] = ""; themeItem.attrs["data-cmdk-action"] = "theme";
-themeItem.attrs["data-cmdk-text"] = "Toggle light/dark theme theme dark light";
-const langItem = node("li", "cmdk-item-lang-th"); langItem.attrs["data-cmdk-item"] = ""; langItem.attrs["data-cmdk-action"] = "lang";
-langItem.attrs["data-cmdk-lang"] = "th"; langItem.attrs["data-cmdk-text"] = "Switch language to Thai (ไทย) language lang th";
-items.push(themeItem, langItem);
-const openBtn = byId("cmdk-open"); openBtn.attrs["data-cmdk-open"] = "";
-const kbd = node("kbd"); kbd.attrs["data-cmdk-kbd"] = ""; kbd.textContent = "Ctrl K";
 const sidenav = byId("sidenav");
 sidenav.classList.add("-translate-x-full");
 const navBackdrop = byId("nav-backdrop"); navBackdrop.classList.add("hidden");
@@ -78,6 +62,8 @@ sidenav.querySelector = (sel) => (sel === "a" ? firstNavLink : null);
 sidenav.contains = (n) => n === firstNavLink;
 // matchMedia("(min-width: 1024px)") stub: flip `mq.matches` + fire "change" to emulate resizing the window
 const mq = { media: "", matches: false, listeners: [], addEventListener(ev, fn) { if (ev === "change") this.listeners.push(fn); } };
+// prefers-reduced-motion stub, kept apart so the desktop query above stays the last one recorded in mq.media
+const rm = { media: "(prefers-reduced-motion: reduce)", matches: false, addEventListener() {} };
 function setViewport(desktop) { mq.matches = desktop; mq.listeners.forEach((f) => f({ matches: desktop })); }
 const navLinks = NAV.map(([, href]) => { const a = node("a"); a.attrs["data-nav"] = href; a.attrs.href = href; return a; });
 
@@ -93,8 +79,6 @@ const placeholder = node("option"); placeholder.value = ""; byId("hw-conversion"
 const selectors = [];
 function qsa(sel) {
   selectors.push(sel);
-  if (sel === "[data-cmdk-open]") return [openBtn];
-  if (sel === "[data-cmdk-kbd]") return [kbd];
   if (sel === 'input[name="hw-src"]') return srcRadios;
   if (sel === 'input[name="hw-tgt"]') return tgtRadios;
   return [];
@@ -112,7 +96,7 @@ const store = {};
 const assigned = [];
 const copied = [];
 global.window = { NM_LANG: "en", isSecureContext: true, navigator: { platform: "Win32" },
-  matchMedia: (q) => { mq.media = q; return mq; },
+  matchMedia: (q) => { if (/prefers-reduced-motion/.test(q)) return rm; mq.media = q; return mq; },
   NM_I18N: { toast_copied: "COPIED_TOAST", toast_theme_dark: "DARK_ON", toast_theme_light: "LIGHT_ON",
     toast_close: "DISMISS", copied: "Copied", request_failed: "FAIL", inv_model_none: "none" } };
 Object.defineProperty(global, "navigator", { configurable: true, writable: true,
@@ -144,64 +128,27 @@ function key(k, mods = {}) {
   (docListeners.keydown || []).forEach((f) => f(ev));
   return prevented;
 }
-function type(text) { input.value = text; input.dispatchEvent({ type: "input" }); }
-const isOpen = () => !pal.classList.contains("hidden");
-const visible = () => items.filter((i) => !i.classList.contains("hidden")).map((i) => i.id);
-const selected = () => items.filter((i) => i.attrs["aria-selected"] === "true").map((i) => i.id);
 const tick = (ms = 20) => new Promise((res) => setTimeout(res, ms));
 
 const sidenavBefore = JSON.stringify(sidenav.children.length);
+const mainContent = byId("main-content"); mainContent.classList.add("nm-stagger");   // v0.6.19 first-load cascade
 eval(appSrc);
 const r = { scenario };
+const staggerAtLoad = mainContent.classList.contains("nm-stagger");
 
 (async () => {
-  // ---------------------------------------------------------------- command palette
-  const p = {};
-  p.initially_hidden = !isOpen();
-  p.plain_k_ignored = !key("k") && !isOpen();
-  p.ctrl_k_prevented = key("k", { ctrl: true });
-  p.ctrl_k_opens = isOpen();
-  p.input_focused = focused === input;
-  p.all_visible = visible().length;
-  p.first_selected = selected();
-  p.activedescendant = input.attrs["aria-activedescendant"];
-  key("ArrowDown"); p.after_down = selected();
-  key("ArrowUp"); key("ArrowUp"); p.after_up_wrap = selected();
-  type("hard"); p.filter_hard = visible(); p.filter_selected = selected();
-  key("Enter"); p.enter_closes = !isOpen(); p.assigned_after_enter = assigned.slice();
-
-  key("k", { ctrl: true }); p.reopen_resets_query = input.value === "" && visible().length === 10;
-  type("deploy"); key("Enter"); p.deploy_href = assigned[assigned.length - 1];
-
-  const editor = byId("editor"); editor.focus();
-  key("K", { meta: true }); p.cmd_k_opens = isOpen();
-  type("zzz-nothing"); p.no_match_empty_shown = !byId("cmdk-empty").classList.contains("hidden");
-  p.no_match_selected = selected();
-  const before = assigned.length; key("Enter"); p.no_match_enter_noop = assigned.length === before && isOpen();
-  key("Escape"); p.escape_closes = !isOpen();
-  p.escape_restores_focus = focused === editor;
-
-  key("k", { ctrl: true }); key("k", { ctrl: true }); p.ctrl_k_toggles_closed = !isOpen();
-
-  openBtn.click(); p.pill_opens = isOpen();
-  backdrop.click(); p.backdrop_closes = !isOpen();
-
-  key("k", { ctrl: true }); type("theme"); key("Enter");
-  p.theme_dark = rootClasses.classList.contains("dark"); p.theme_saved = store["netmigrate-theme"];
-  const themeToast = byId("nm-toasts").children[byId("nm-toasts").children.length - 1];
-  p.theme_toast = themeToast ? themeToast.textContent : null;
-  p.theme_closed = !isOpen();
-
-  key("k", { ctrl: true }); type("thai"); p.lang_visible = visible();
-  let langEvent = false; (docListeners["nm:before-lang-switch"] = docListeners["nm:before-lang-switch"] || []).push(() => { langEvent = true; });
-  key("Enter"); p.lang_url = assigned[assigned.length - 1]; p.lang_event = langEvent;
-
-  key("k", { ctrl: true }); type("4"); p.number_filter = visible();
-  type(""); items[2].dispatchEvent({ type: "mousemove" }); p.mouse_selected = selected();
-  key("Escape");
-  key("k", { ctrl: true }); items[6].click(); p.click_href = assigned[assigned.length - 1]; p.click_closes = !isOpen();
-  p.kbd_text = kbd.textContent;
-  r.palette = p;
+  // ---------------------------------------------------------------- no global shortcuts
+  const k = {};
+  const assignedBefore = assigned.length;
+  k.ctrl_k_ignored = !key("k", { ctrl: true });
+  k.cmd_k_ignored = !key("K", { meta: true });
+  k.ctrl_b_ignored = !key("b", { ctrl: true });
+  k.cmd_b_ignored = !key("B", { meta: true });
+  k.plain_keys_ignored = !key("k") && !key("b") && !key("/");
+  k.drawer_untouched = sidenav.classList.contains("-translate-x-full") && navBackdrop.classList.contains("hidden");
+  k.no_navigation = assigned.length === assignedBefore;
+  k.no_palette_lookup = !selectors.some((sel) => /cmdk|kbd/.test(sel));
+  r.shortcuts = k;
 
   // ---------------------------------------------------------------- toasts
   const region = byId("nm-toasts");
@@ -220,15 +167,33 @@ const r = { scenario };
   t.oldest_dropped = ok.removed;
   const quick = window.showToast("bye", "info", 10);
   await tick(40);
+  t.auto_leaving = quick.classList.contains("nm-toast-leaving");
+  await tick(260);
   t.auto_dismissed = quick.removed;
   const manual = window.showToast("close me", "info");
+  t.enter_class = manual.classList.contains("nm-toast") && !manual.classList.contains("nm-toast-leaving");
   manual.children[2].click();
+  // v0.6.17: slide/fade out first, then leave the DOM
+  t.close_animates_out = manual.classList.contains("nm-toast-leaving") && !manual.removed
+    && manual.attrs["aria-hidden"] === "true";
+  manual.children[2].click();                                   // a second click is a no-op
+  await tick(260);
   t.close_button = manual.removed;
+  // prefers-reduced-motion: removed at once, no exit animation
+  rm.matches = true;
+  const still = window.showToast("no motion", "info");
+  still.children[2].click();
+  t.reduced_motion_instant = still.removed && !still.classList.contains("nm-toast-leaving");
+  rm.matches = false;
   region.children = [];
   await window.NM.copy("show run", null);
   t.copy_toast = region.children.map((c) => c.attrs["data-toast"] + ":" + c.children[1].textContent);
   t.copy_clipboard = copied;
   r.toast = t;
+
+  // ---------------------------------------------------------------- v0.6.19 first-load cascade ends
+  await tick(700);   // > 900ms since load (the toast checks above already waited ~560ms)
+  r.stagger = { at_load: staggerAtLoad, removed_after: !mainContent.classList.contains("nm-stagger") };
 
   // ---------------------------------------------------------------- hardware ?conversion=<id>
   eval(hwSrc);
@@ -264,19 +229,8 @@ const r = { scenario };
   navBtn.click();
   sidenav.dispatchEvent({ type: "click", target: { closest: () => null } });
   sb.non_link_click_keeps_open = drawerOpen();
-  navBtn.click();
-  sb.ctrl_b_prevented = key("b", { ctrl: true });
-  sb.ctrl_b_opens = drawerOpen();
-  key("B", { meta: true }); sb.cmd_b_closes = !drawerOpen();
-  sb.plain_b_ignored = !key("b") && !drawerOpen();
-  sb.ctrl_shift_b_ignored = !key("b", { ctrl: true, shift: true }) && !drawerOpen();
-  sb.ctrl_alt_b_ignored = !key("b", { ctrl: true, alt: true }) && !drawerOpen();
-  key("k", { ctrl: true }); const palPrevented = key("b", { ctrl: true });
-  sb.ctrl_b_ignored_while_palette_open = !palPrevented && !drawerOpen() && isOpen();
-  key("Escape");
-  navBtn.click(); key("k", { ctrl: true });
-  sb.palette_closes_drawer = !drawerOpen() && !backdropShown() && isOpen();
-  key("Escape");
+  sb.ctrl_b_never_toggles = { open_kept: !key("b", { ctrl: true }) && drawerOpen(),
+    closed_kept: (navBackdrop.click(), !key("B", { meta: true }) && !drawerOpen()) };
   sb.mobile_never_sets_rail = !rail() && !("nm_sidebar_collapsed" in store);
   // switching to desktop while the drawer is open closes it
   navBtn.click(); setViewport(true);
@@ -287,10 +241,8 @@ const r = { scenario };
   sb.desktop_after_click = { rail: rail(), saved: store.nm_sidebar_collapsed, drawer_untouched: !drawerOpen() && !backdropShown(), btn: btn() };
   navBtn.click();
   sb.desktop_expand = { rail: rail(), saved: store.nm_sidebar_collapsed, btn: btn() };
-  sb.desktop_ctrl_b_prevented = key("b", { ctrl: true });
-  sb.desktop_ctrl_b = { rail: rail(), saved: store.nm_sidebar_collapsed };
-  key("B", { meta: true }); sb.desktop_cmd_b = { rail: rail(), saved: store.nm_sidebar_collapsed };
-  key("b", { ctrl: true });
+  sb.desktop_ctrl_b_ignored = !key("b", { ctrl: true }) && !key("B", { meta: true }) && !rail() && store.nm_sidebar_collapsed === "0";
+  navBtn.click();
   sb.desktop_escape_keeps_rail = !key("Escape") && rail();
   // back on mobile the drawer still opens at full width; the saved rail preference is kept for desktop
   setViewport(false);

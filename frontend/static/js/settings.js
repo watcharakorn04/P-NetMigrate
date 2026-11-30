@@ -100,7 +100,7 @@
   }
 
   // Labelled Light / Dark control: drives the header #theme-toggle (app.js persists the choice) and stays in sync
-  // when the theme is changed from the header or the command palette.
+  // when the theme is changed from the header toggle.
   function isDark() {
     var root = document.documentElement;
     return !!(root && root.classList && root.classList.contains("dark"));

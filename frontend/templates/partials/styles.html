@@ -22,15 +22,17 @@
       .nm-card { @apply rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-none; }
       .nm-label { @apply mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400; }
       .nm-input { @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-950; }
-      .nm-btn { @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800; }
-      .nm-btn-primary { @apply inline-flex items-center gap-1.5 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40; }
-      .nm-btn-danger { @apply inline-flex items-center gap-1.5 rounded-md border border-rose-300 px-3 py-2 text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40; }
+      .nm-btn { @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] disabled:active:scale-100; }
+      .nm-btn-primary { @apply inline-flex items-center gap-1.5 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] disabled:active:scale-100; }
+      .nm-btn-danger { @apply inline-flex items-center gap-1.5 rounded-md border border-rose-300 px-3 py-2 text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] disabled:active:scale-100; }
       .nm-th { @apply whitespace-nowrap px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400; }
       .nm-td { @apply px-3 py-2 align-top; }
       .nm-h1 { @apply text-xl font-semibold tracking-tight; }
       .nm-sub { @apply mt-1 text-sm text-slate-500 dark:text-slate-400; }
       .nm-chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset; }
       .nm-stat { @apply rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60; }
+      /* KPI tiles (history .nm-kpi + every module summary strip) lift slightly on hover */
+      .nm-kpi, #main-content dl[id$="-summary"] > div { @apply transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-md; }
     }
   </style>
   <style>
@@ -40,16 +42,58 @@
     /* Desktop mini rail (lg and up): the root element class .nm-sidebar-collapsed shrinks #sidenav from w-64 / xl:w-72 to
        w-16 and keeps only the centred icons; each link keeps its native title tooltip. Below lg the drawer is
        always full width, whatever the saved preference. */
+    /* v0.6.19 sidebar labels glide instead of snapping: the number, label and group heading fade + slide (250ms) while
+       #sidenav animates its width (340ms). Nothing uses display:none, so every property here can transition. */
+    #sidenav .nm-nav-num, #sidenav .nm-nav-label, #sidenav .nm-nav-group-label {
+      transition: opacity var(--nm-dur-label) var(--nm-ease), transform var(--nm-dur-label) var(--nm-ease),
+                  width var(--nm-dur-shell) var(--nm-ease), max-height var(--nm-dur-shell) var(--nm-ease);
+    }
+    #sidenav .nm-nav-group-label { max-height: 1.5rem; overflow: hidden; }
+    #sidenav .nm-nav-group { transition: padding var(--nm-dur-shell) var(--nm-ease); }
+    #sidenav .nm-nav-divider { transition: margin var(--nm-dur-shell) var(--nm-ease); }
     @media (min-width: 1024px) {
+      /* never narrower than 9rem, so a label does not re-wrap into a tall column while the rail widens */
+      #sidenav .nm-nav-label { min-width: 9rem; }
       html.nm-sidebar-collapsed #sidenav { width: 4rem; }
       html.nm-sidebar-collapsed #sidenav ul { padding-left: 0.5rem; padding-right: 0.5rem; }
-      html.nm-sidebar-collapsed #sidenav .nm-nav-link { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
-      html.nm-sidebar-collapsed #sidenav .nm-nav-num,
-      html.nm-sidebar-collapsed #sidenav .nm-nav-label { display: none; }
-      html.nm-sidebar-collapsed #sidenav .nm-nav-group-label,
-      html.nm-sidebar-collapsed #sidenav .nm-sidebar-footer { display: none; }
+      /* 3rem link, 1rem icon, 1rem left padding: the icon sits centred without a (non-animatable) justify-content switch */
+      html.nm-sidebar-collapsed #sidenav .nm-nav-link { gap: 0; padding-left: 1rem; padding-right: 0; }
+      html.nm-sidebar-collapsed #sidenav .nm-nav-num { width: 0; overflow: hidden; opacity: 0; transform: translateX(-6px); }
+      html.nm-sidebar-collapsed #sidenav .nm-nav-label { position: absolute; left: 2.75rem; opacity: 0; transform: translateX(-8px); pointer-events: none; }
+      html.nm-sidebar-collapsed #sidenav .nm-nav-group-label { max-height: 0; opacity: 0; transform: translateX(-6px); }
       html.nm-sidebar-collapsed #sidenav .nm-nav-group { padding-bottom: 0; }
       html.nm-sidebar-collapsed #sidenav .nm-nav-divider { margin-left: 0.25rem; margin-right: 0.25rem; margin-bottom: 0.25rem; }
     }
-    @media (prefers-reduced-motion: reduce) { #sidenav { transition: none; } }
+    /* v0.6.19 motion: one spring-like deceleration curve for the whole shell. Entrances are CSS keyframes that
+       restart whenever an element leaves display:none, so the `hidden` class keeps driving open/closed state.
+       Entrances use `backwards` fill so no transform lingers on the element once the animation ends. */
+    :root { --nm-ease: cubic-bezier(0.22, 1, 0.36, 1); --nm-dur-fast: 200ms; --nm-dur-label: 250ms; --nm-dur-page: 380ms;
+            --nm-dur-stagger: 420ms; --nm-dur-shell: 340ms; --nm-dur-backdrop: 250ms; --nm-dur-toast-in: 280ms; --nm-dur-toast-out: 240ms; }
+    @keyframes nmPageEnter { from { opacity: 0; transform: translateY(14px) scale(0.992); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes nmStaggerIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes nmBackdropIn { from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { opacity: 1; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); } }
+    @keyframes nmToastIn { from { opacity: 0; transform: translateY(16px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes nmToastOut { from { opacity: 1; transform: translate(0, 0) scale(1); } to { opacity: 0; transform: translate(16px, 4px) scale(0.95); } }
+    .nm-page-enter { animation: nmPageEnter var(--nm-dur-page) var(--nm-ease) backwards; }
+    /* First-load cascade: top-level panels of #main-content fade up one after another. app.js removes .nm-stagger
+       once the cascade is over, so panels revealed later (results, hidden sections) appear without a delay. */
+    #main-content.nm-stagger > div, #main-content.nm-stagger > section, #main-content.nm-stagger > form {
+      animation: nmStaggerIn var(--nm-dur-stagger) var(--nm-ease) backwards;
+      animation-delay: calc(80ms + var(--nm-stagger-i, 5) * 55ms);
+    }
+    #main-content.nm-stagger > :nth-child(1) { --nm-stagger-i: 0; }
+    #main-content.nm-stagger > :nth-child(2) { --nm-stagger-i: 1; }
+    #main-content.nm-stagger > :nth-child(3) { --nm-stagger-i: 2; }
+    #main-content.nm-stagger > :nth-child(4) { --nm-stagger-i: 3; }
+    #main-content.nm-stagger > :nth-child(5) { --nm-stagger-i: 4; }
+    #nav-backdrop { animation: nmBackdropIn var(--nm-dur-backdrop) var(--nm-ease) backwards; }
+    .nm-toast { transform-origin: bottom right; animation: nmToastIn var(--nm-dur-toast-in) var(--nm-ease) both; }
+    .nm-toast.nm-toast-leaving { pointer-events: none; animation: nmToastOut var(--nm-dur-toast-out) var(--nm-ease) forwards; }
+    /* Reduced motion: no keyframes, near-instant transitions (state still changes; toasts are removed at once in app.js).
+       Spinners keep running so loading stays visible. */
+    @media (prefers-reduced-motion: reduce) {
+      .nm-page-enter, #main-content.nm-stagger > *, #nav-backdrop, .nm-toast, .nm-toast.nm-toast-leaving { animation: none !important; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+      #sidenav { transition: none !important; }
+    }
   </style>

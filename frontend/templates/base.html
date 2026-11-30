@@ -16,13 +16,13 @@
   <div class="flex min-w-0">
 {% include "partials/sidenav.html" %}{# 8-module navigation: mobile drawer / desktop mini rail #}
 
-    <main id="main-content" class="min-w-0 flex-1 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+    <main id="main-content" class="nm-page-enter nm-stagger min-w-0 flex-1 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
       {% block content %}{% endblock %}
 {% include "partials/footer.html" %}{# page footer #}
     </main>
   </div>
 
-{% include "partials/command_palette.html" %}{# Ctrl+K command palette + bottom-right toast region #}
+{% include "partials/toasts.html" %}{# bottom-right toast region (window.showToast) #}
 
   <script src="/static/js/app.js?v={{ asset_v }}"></script>
   {% block scripts %}{% endblock %}
