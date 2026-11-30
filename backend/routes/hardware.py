@@ -23,8 +23,11 @@ def hardware_page(request: Request, settings: Settings = Depends(get_settings)) 
     # ?conversion=N (Single Conversion "Check Hardware" quick action); ?history_id=N is accepted as an alias,
     # exactly like /deploy
     conversion = request.query_params.get("conversion") or request.query_params.get("history_id")
+    # ?device=N (Device Inventory "Check HW" row action): preselects that device in "From inventory" mode
+    device = request.query_params.get("device") or ""
     return render_page(request, "hardware.html", "nav_m8", settings, catalog=catalog_json(),
-                       preselect=int(conversion) if conversion and conversion.isdigit() else None)
+                       preselect=int(conversion) if conversion and conversion.isdigit() else None,
+                       preselect_device=int(device) if device.isdigit() else None)
 
 
 @router.get("/api/hardware/catalog")

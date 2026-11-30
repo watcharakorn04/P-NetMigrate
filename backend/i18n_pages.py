@@ -83,6 +83,7 @@ UI_PAGES: dict[str, dict[str, str]] = {
     "dev_status_active": {"th": "ใช้งาน", "en": "Active"},
     "dev_status_inactive": {"th": "ไม่ใช้งาน", "en": "Inactive"},
     "dev_status_maintenance": {"th": "ซ่อมบำรุง", "en": "Maintenance"},
+    "dev_status_decommissioned": {"th": "ปลดระวางแล้ว", "en": "Decommissioned"},
     # ---- module 4: deploy
     "dep_title": {"th": "ส่งชุดคำสั่งไปติดตั้งบนอุปกรณ์", "en": "Configuration Deployment"},
     "dep_subtitle": {

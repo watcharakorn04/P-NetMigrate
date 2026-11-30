@@ -264,6 +264,37 @@ UI: dict[str, dict[str, str]] = {
         "th": "ไปหน้าส่งคำสั่งโดยเลือกอุปกรณ์นี้ไว้ให้ (เริ่มที่โหมดจำลอง)",
         "en": "Open Deployment with this device pre-selected (starts in simulation)",
     },
+    # ---- Device Inventory polish (status filter, reset, export, quick actions, toasts, empty state)
+    "inv_f_status_all": {"th": "ทุกสถานะ", "en": "All statuses"},
+    "inv_reset": {"th": "ล้างตัวกรอง", "en": "Reset"},
+    "inv_reset_tip": {"th": "ล้างคำค้นและตัวกรองทั้งหมด", "en": "Clear the search and every filter"},
+    "inv_export": {"th": "ส่งออก JSON", "en": "Export JSON"},
+    "inv_export_tip": {
+        "th": "ดาวน์โหลดรายการอุปกรณ์ที่แสดงอยู่เป็น JSON (ไม่มีข้อมูลรับรองใด ๆ)",
+        "en": "Download the listed devices as JSON (no credentials, ever)",
+    },
+    "inv_exported": {"th": "ส่งออกอุปกรณ์แล้ว", "en": "Devices exported"},
+    "inv_export_empty": {"th": "ไม่มีอุปกรณ์ให้ส่งออก", "en": "No devices to export"},
+    "inv_copy_ip_tip": {"th": "คลิกเพื่อคัดลอก IP:พอร์ต", "en": "Click to copy IP:port"},
+    "inv_copied_ip": {"th": "คัดลอก IP:พอร์ตแล้ว", "en": "IP:port copied"},
+    "inv_check_hw": {"th": "ตรวจฮาร์ดแวร์", "en": "Check HW"},
+    "inv_check_hw_tip": {
+        "th": "เปิดหน้าตรวจความเข้ากันได้ของฮาร์ดแวร์โดยเลือกอุปกรณ์นี้ไว้ให้",
+        "en": "Open Hardware Compatibility with this device pre-selected",
+    },
+    "inv_saved": {"th": "บันทึกอุปกรณ์แล้ว", "en": "Device saved"},
+    "inv_updated": {"th": "แก้ไขอุปกรณ์แล้ว", "en": "Device updated"},
+    "inv_deleted": {"th": "ลบอุปกรณ์แล้ว", "en": "Device deleted"},
+    "inv_editing": {"th": "กำลังแก้ไข", "en": "Editing"},
+    "inv_empty_filtered": {"th": "ไม่มีอุปกรณ์ที่ตรงกับตัวกรอง", "en": "No devices match the filters"},
+    "inv_empty_hint": {
+        "th": "เพิ่มอุปกรณ์ด้วยฟอร์มด้านซ้าย หรือโหลดอุปกรณ์แล็บตัวอย่าง",
+        "en": "Add a device with the form, or load the sample lab devices",
+    },
+    "inv_empty_filtered_hint": {
+        "th": "ลองเปลี่ยนคำค้นหรือล้างตัวกรอง",
+        "en": "Try another search or reset the filters",
+    },
     # ---- Configuration Deployment workspace (summary strip, 3-step bar, sample commands, log toolbar)
     "dep_sum_total": {"th": "การส่งทั้งหมด", "en": "Total deployments"},
     "dep_sum_total_tip": {

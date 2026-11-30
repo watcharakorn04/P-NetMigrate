@@ -40,7 +40,7 @@
   </dl>
 
   <div class="grid gap-6 xl:grid-cols-5">
-    <section id="hw-form" data-preselect="{{ preselect or '' }}" class="nm-card min-w-0 scroll-mt-4 space-y-4 xl:col-span-2">
+    <section id="hw-form" data-preselect="{{ preselect or '' }}" data-preselect-device="{{ preselect_device or '' }}" class="nm-card min-w-0 scroll-mt-4 space-y-4 xl:col-span-2">
       <div>
         <span class="nm-label">{{ t('hw_config_source') }}</span>
         <div class="flex gap-4 text-sm">

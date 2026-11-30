@@ -1,7 +1,8 @@
 // Runs the real frontend/static/js/app.js + inventory.js against a minimal stub DOM and an
 // in-memory /api/devices. usage: node inventory_harness.js <app.js> <inventory.js>
 // Flow: initial load -> switch vendor (model filter) -> Load sample devices (one name already
-// registered) -> filter table -> edit + Clear -> delete -> Load sample devices again. Prints one JSON report.
+// registered) -> filter table -> edit + Clear -> delete -> Load sample devices again -> v0.6.13: status filter,
+// filtered empty state + Reset, copy IP, Check HW links, Export JSON, edit/save toasts, empty register. Prints one JSON report.
 const fs = require("fs");
 const appSrc = fs.readFileSync(process.argv[2], "utf8");
 const invSrc = fs.readFileSync(process.argv[3], "utf8");
@@ -54,7 +55,17 @@ byId("inv-form").reset = () => {
 global.window = { NM_LANG: "en", isSecureContext: true,
   NM_I18N: { inv_add: "ADD", inv_edit: "EDIT", inv_empty: "EMPTY", edit: "Edit", delete: "Delete", inv_deploy: "Deploy",
     inv_deploy_tip: "DEPLOY_TIP", inv_sample_added: "ADDED", inv_sample_skipped: "SKIPPED", inv_sample_failed: "FAILED",
-    confirm_delete: "sure?", dev_status_active: "Active", dev_status_maintenance: "Maintenance", dev_status_inactive: "Inactive" } };
+    confirm_delete: "sure?", dev_status_active: "Active", dev_status_maintenance: "Maintenance", dev_status_inactive: "Inactive",
+    dev_status_decommissioned: "Decommissioned", inv_reset: "RESET", inv_sample: "SAMPLE", inv_empty_filtered: "NOMATCH",
+    inv_empty_hint: "HINT", inv_empty_filtered_hint: "FHINT", inv_copy_ip_tip: "COPYTIP", inv_copied_ip: "COPIED",
+    inv_check_hw: "Check HW", inv_check_hw_tip: "HWTIP", inv_saved: "SAVED", inv_updated: "UPDATED", inv_deleted: "DELETED",
+    inv_editing: "EDITING", inv_exported: "EXPORTED", inv_export_empty: "NOEXPORT" } };
+const clipboard = [];
+Object.defineProperty(global, "navigator", { value: { clipboard: { writeText: (t) => { clipboard.push(t); return Promise.resolve(); } } }, configurable: true });
+let exported = null;
+global.Blob = function (parts, opts) { this.text = parts.join(""); this.type = opts && opts.type; };
+global.URL.createObjectURL = (b) => { exported = { text: b.text, type: b.type }; return "blob:x"; };
+global.URL.revokeObjectURL = () => {};
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
 global.confirm = () => true;
@@ -79,6 +90,7 @@ global.fetch = (url, opts) => {
     const q = new URLSearchParams(url.split("?")[1] || "");
     let items = devices.slice();
     if (q.get("vendor")) items = items.filter((d) => d.vendor === q.get("vendor"));
+    if (q.get("status")) items = items.filter((d) => d.status === q.get("status"));
     if (q.get("q")) items = items.filter((d) => d.name.toLowerCase().includes(q.get("q").toLowerCase()));
     return json({ items });
   }
@@ -148,5 +160,76 @@ eval(invSrc);
   r.second_posts = calls.filter((c) => c.method === "POST").map((c) => c.body.name);
   r.second_notice = byId("inv-notice").textContent;
   r.sample_button_enabled = !byId("inv-sample").disabled;
+
+  const toasts = () => byId("nm-toasts").children.map((t) => ({ kind: t.attrs["data-toast"], text: t.children[1].textContent }));
+  r.toasts_so_far = toasts();
+
+  // Status filter -> one maintenance device; the request carries status=
+  calls.length = 0;
+  byId("inv-f-status").value = "maintenance"; byId("inv-f-status").dispatchEvent({ type: "change" });
+  await tick();
+  r.status_rows = rows().map((t) => t.attrs["data-device-id"]);
+  r.status_query = calls.some((c) => c.url.includes("status=maintenance"));
+
+  // a filter matching nothing -> guided empty state with Reset
+  byId("inv-q").value = "zzz-none"; byId("inv-f-status").dispatchEvent({ type: "change" });
+  await tick();
+  const empty = walk(rows()[0]).find((n) => n.attrs["data-inv-empty"]);
+  const emptyBtn = walk(rows()[0]).find((n) => n.attrs["data-inv-empty-action"]);
+  r.filtered_empty = { kind: empty && empty.attrs["data-inv-empty"], text: empty && empty.textContent, action: emptyBtn && emptyBtn.attrs["data-inv-empty-action"] };
+  emptyBtn.click();
+  await tick();
+  r.after_empty_reset = { rows: rows().length, q: byId("inv-q").value, status: byId("inv-f-status").value };
+
+  // toolbar Reset clears every filter
+  byId("inv-f-vendor").value = "huawei_vrp"; byId("inv-f-location").value = "rack"; byId("inv-f-status").value = "active";
+  byId("inv-reset").click();
+  await tick();
+  r.after_reset = { rows: rows().length, filters: ["inv-q", "inv-f-vendor", "inv-f-location", "inv-f-status"].map((i) => byId(i).value) };
+
+  // click-to-copy IP + toast
+  const ipBtn = walk(rows()[0]).find((n) => n.attrs["data-copy-ip"]);
+  ipBtn.click();
+  await tick();
+  r.copy = { attr: ipBtn.attrs["data-copy-ip"], title: ipBtn.title, tag: ipBtn.tagName, clipboard: clipboard.slice(), toast: toasts().pop() };
+
+  // Check HW only on rows with a model
+  const all2 = walk(byId("inv-rows"));
+  r.check_hw = all2.filter((n) => n.attrs["data-check-hw"]).map((n) => ({ href: n.href, text: n.textContent, title: n.title }));
+  r.rows_with_model = devices.filter((d) => d.model).length;
+
+  // Export JSON: whitelisted fields only, toast
+  byId("inv-export").click();
+  r.export = exported ? Object.assign({ type: exported.type }, JSON.parse(exported.text)) : null;
+  r.export_toast = toasts().pop();
+
+  // edit + save -> PUT + "updated" toast
+  walk(rows()[0]).find((n) => n.textContent === "Edit" && n.tagName === "BUTTON").click();
+  r.edit_toast = toasts().pop();
+  byId("inv-form").dispatchEvent({ type: "submit", preventDefault() {} });
+  await tick(60);
+  r.update_toast = toasts().pop();
+  // new device -> "saved" toast
+  byId("inv-name").value = "NEW-SW"; byId("inv-ip").value = "192.0.2.99";
+  byId("inv-form").dispatchEvent({ type: "submit", preventDefault() {} });
+  await tick(60);
+  r.save_toast = toasts().pop();
+  // delete -> toast
+  walk(rows()[0]).find((n) => n.textContent === "Delete").click();
+  await tick(60);
+  r.delete_toast = toasts().pop();
+
+  // empty register (no filters) -> Load sample devices action; Export with nothing listed
+  devices = [];
+  byId("inv-reset").click();
+  await tick();
+  const e2 = walk(rows()[0]).find((n) => n.attrs["data-inv-empty"]);
+  const b2 = walk(rows()[0]).find((n) => n.attrs["data-inv-empty-action"]);
+  r.register_empty = { kind: e2.attrs["data-inv-empty"], action: b2.attrs["data-inv-empty-action"], text: b2.textContent };
+  exported = null; byId("inv-export").click();
+  r.export_when_empty = { downloaded: exported !== null, toast: toasts().pop() };
+  b2.click();
+  await tick(100);
+  r.after_empty_sample_rows = rows().length;
   console.log(JSON.stringify(r));
 })();

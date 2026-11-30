@@ -17,7 +17,7 @@ from backend.core.hardware import CATALOG
 from backend.core.ir import Vendor
 from backend.db import Database, utcnow
 
-STATUSES = ("active", "inactive", "maintenance")
+STATUSES = ("active", "inactive", "maintenance", "decommissioned")
 
 
 class DeviceIn(BaseModel):

@@ -2,6 +2,8 @@
 // usage: node hardware_harness.js <app.js> <hardware.js>
 // Flow: initial load (mapped devices) -> catalogue filters -> Use model -> Load sample commands (both
 // vendors) -> Check (fake /api/hardware/check result). Prints one JSON report.
+// usage with a 4th argument: node hardware_harness.js <app.js> <hardware.js> preselect=<id>|query=<id>
+// starts in "From catalogue" mode with ?device=<id> (data attribute or query string) and reports the preselection.
 const fs = require("fs");
 const appSrc = fs.readFileSync(process.argv[2], "utf8");
 const hwSrc = fs.readFileSync(process.argv[3], "utf8");
@@ -34,7 +36,11 @@ byId("hw-model").value = "isr4321";
 
 function radio(name, value, checked) { const r = node("input"); r.attrs.name = name; r.value = value; r.checked = checked; return r; }
 const srcRadios = [radio("hw-src", "history", true), radio("hw-src", "text", false)];
-const tgtRadios = [radio("hw-tgt", "device", true), radio("hw-tgt", "model", false)];
+const PRE = (process.argv[4] || "").split("=");   // ["preselect"|"query", "<id>"]
+const tgtRadios = PRE[0] ? [radio("hw-tgt", "device", false), radio("hw-tgt", "model", true)]
+  : [radio("hw-tgt", "device", true), radio("hw-tgt", "model", false)];
+if (PRE[0] === "preselect") byId("hw-form").setAttribute("data-preselect-device", PRE[1]);
+if (PRE[0]) { byId("hw-device").classList.add("hidden"); byId("hw-model").classList.remove("hidden"); }
 
 const CATALOG = [["isr4321", "cisco_ios_xe", "router"], ["c9200l-24t-4g", "cisco_ios_xe", "switch"],
   ["ar6120", "huawei_vrp", "router"], ["s5735-l24t4x", "huawei_vrp", "switch"], ["s5735-l48t4x", "huawei_vrp", "switch"]];
@@ -66,7 +72,7 @@ global.window = { NM_LANG: "en", isSecureContext: true,
     hw_pick_device: "PICKDEV" } };
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
-global.location = { search: "" };
+global.location = { search: PRE[0] === "query" ? "?device=" + PRE[1] : "" };
 global.document = { getElementById: byId, querySelectorAll: qsa, querySelector: qs, createElement: (tag) => node(tag),
   addEventListener() {}, dispatchEvent() {}, body: node("body") };
 
@@ -98,6 +104,11 @@ eval(hwSrc);
 
 (async () => {
   await tick();
+  if (PRE[0]) {
+    console.log(JSON.stringify({ device: byId("hw-device").value, target: tgtRadios.find((r) => r.checked).value,
+      device_hidden: byId("hw-device").classList.contains("hidden"), model_hidden: byId("hw-model").classList.contains("hidden") }));
+    return;
+  }
   const r = {};
   r.mapped = byId("hw-sum-mapped").textContent;
   r.device_options = byId("hw-device").children.map((o) => ({ value: o.value, disabled: o.disabled }));

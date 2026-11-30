@@ -80,6 +80,16 @@
         <label><span class="nm-label">{{ t('vendor') }}</span>
           <select id="inv-f-vendor" class="nm-input"><option value="">{{ t('all') }}</option><option value="cisco_ios_xe">Cisco IOS-XE</option><option value="huawei_vrp">Huawei VRP</option></select></label>
         <label><span class="nm-label">{{ t('inv_location') }}</span><input id="inv-f-location" class="nm-input w-36"></label>
+        <label><span class="nm-label">{{ t('status') }}</span>
+          <select id="inv-f-status" class="nm-input"><option value="">{{ t('inv_f_status_all') }}</option>{% for s in statuses %}<option value="{{ s }}">{{ t('dev_status_' ~ s) }}</option>{% endfor %}</select></label>
+        <div class="flex gap-2">
+          <button type="button" id="inv-reset" data-inv-reset title="{{ t('inv_reset_tip') }}" class="nm-btn">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0012 2.5M18.5 9a7 7 0 00-12-2.5"/></svg>
+            {{ t('inv_reset') }}</button>
+          <button type="button" id="inv-export" data-inv-export title="{{ t('inv_export_tip') }}" class="nm-btn">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+            {{ t('inv_export') }}</button>
+        </div>
       </div>
       <div class="overflow-x-auto">
         <table class="min-w-full text-sm">

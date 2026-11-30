@@ -114,7 +114,7 @@ class TestInventoryMarkup:
             assert "whitespace-nowrap" in ths[i], i
         js = INV_JS.read_text(encoding="utf-8")
         for snippet in ('"nm-td whitespace-nowrap px-2.5 font-medium", d.name',
-                        '"nm-td whitespace-nowrap px-2.5 font-mono text-xs", d.ip',
+                        'el("td", "nm-td whitespace-nowrap px-2.5 font-mono text-xs"), addr = d.ip + ":" + d.ssh_port',
                         'st = el("td", "nm-td whitespace-nowrap px-2.5")',
                         '"nm-td whitespace-nowrap px-2.5 text-right"',
                         '"nm-btn ml-1 whitespace-nowrap px-2 py-1 text-xs", T.edit',
@@ -122,8 +122,8 @@ class TestInventoryMarkup:
             assert snippet in js, snippet
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.12"
-        assert "/static/js/inventory.js?v=0.6.12" in client.get("/inventory?lang=en").text
+        assert web.ASSET_VERSION == "0.6.13"
+        assert "/static/js/inventory.js?v=0.6.13" in client.get("/inventory?lang=en").text
 
 
 class TestI18n:

@@ -210,9 +210,9 @@ class TestI18nAndVersion:
             assert used <= keys, (path.name, used - keys)
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.12"
+        assert web.ASSET_VERSION == "0.6.13"
         html = client.get("/?lang=en").text
-        assert "/static/js/app.js?v=0.6.12" in html and "/static/js/convert.js?v=0.6.12" in html
+        assert "/static/js/app.js?v=0.6.13" in html and "/static/js/convert.js?v=0.6.13" in html
 
 
 # ----------------------------------------------------------------------------- real scripts (Node)

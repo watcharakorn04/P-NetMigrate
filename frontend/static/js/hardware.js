@@ -109,7 +109,21 @@
       var o = el("option", null, d.name + " · " + (d.model_name || T.inv_model_none));
       o.value = d.id; o.disabled = !d.model; $("hw-device").appendChild(o);
     });
+    preselectDevice(res.items);
   });
+
+  // ?device=N (Device Inventory "Check HW"): TARGET MODEL -> From inventory with that device selected.
+  // Only a registered device with a hardware model can be picked; anything else leaves the form alone.
+  function preselectDevice(items) {
+    var form = $("hw-form");
+    var pre = (form && form.getAttribute("data-preselect-device")) || new URLSearchParams(location.search).get("device") || "";
+    if (!/^\d+$/.test(pre)) return;
+    var dev = items.filter(function (d) { return String(d.id) === pre; })[0];
+    if (!dev || !dev.model) return;
+    document.querySelectorAll('input[name="hw-tgt"]').forEach(function (r) { r.checked = r.value === "device"; });
+    syncTarget();
+    $("hw-device").value = pre;
+  }
 
   function stat(label, value) {
     var d = el("div", "nm-card p-3");
