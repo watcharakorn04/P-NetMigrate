@@ -2,11 +2,42 @@
 {% block title %}{{ t('set_title') }} · NetMigrate{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-7xl space-y-6">
+{% set tier_badge = {
+  1: 'bg-emerald-100 text-emerald-800 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300',
+  2: 'bg-sky-100 text-sky-800 ring-sky-600/20 dark:bg-sky-500/15 dark:text-sky-300',
+  3: 'bg-amber-100 text-amber-900 ring-amber-600/30 dark:bg-amber-500/15 dark:text-amber-300',
+} %}
+{% set pill_cls = 'rounded-full px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 aria-pressed:bg-teal-600 aria-pressed:text-white aria-pressed:ring-teal-600 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800 dark:aria-pressed:bg-teal-500 dark:aria-pressed:text-slate-950 dark:aria-pressed:ring-teal-500' %}
+<div class="mx-auto max-w-screen-2xl space-y-6">
   <div>
     <h1 class="nm-h1">{{ t('set_title') }}</h1>
     <p class="nm-sub">{{ t('set_subtitle') }}</p>
   </div>
+
+  <!-- summary strip: AI engine (refreshed from /api/health), latency (every Refresh), coverage + storage (server) -->
+  <dl id="set-summary" aria-live="polite" class="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900" title="{{ t('set_sum_ai_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('set_sum_ai') }}</dt>
+      <dd id="set-sum-ai" data-ai-ready="{{ 'true' if llm.configured else 'false' }}"
+          class="mt-1 text-2xl font-semibold {{ 'text-emerald-600 dark:text-emerald-400' if llm.configured else 'text-slate-500 dark:text-slate-400' }}">{{ t('set_sum_ai_ready') if llm.configured else t('set_sum_ai_offline') }}</dd>
+      <dd id="set-sum-model" class="mt-0.5 truncate font-mono text-xs text-slate-500 dark:text-slate-400">{{ llm.model if llm.configured else t('none') }}</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900" title="{{ t('set_sum_latency_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('set_sum_latency') }}</dt>
+      <dd id="set-sum-latency" class="mt-1 text-2xl font-semibold tabular-nums text-sky-600 dark:text-sky-400">—</dd>
+      <dd class="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">GET /api/health</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900" title="{{ t('set_sum_coverage_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('set_sum_coverage') }}</dt>
+      <dd id="set-sum-coverage" class="mt-1 text-2xl font-semibold tabular-nums {{ 'text-emerald-600 dark:text-emerald-400' if coverage_summary.overall >= 99.9 else 'text-amber-600 dark:text-amber-400' }}">{{ '%g'|format(coverage_summary.overall) }}%</dd>
+      <dd class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ t('set_sum_coverage_groups')|replace('{n}', coverage_summary.groups|string) }}</dd>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900" title="{{ t('set_sum_storage_tip') }}">
+      <dt class="text-xs text-slate-500 dark:text-slate-400">{{ t('set_sum_storage') }}</dt>
+      <dd id="set-sum-storage" class="mt-1 text-2xl font-semibold tabular-nums text-violet-600 dark:text-violet-400">{{ db_info.total }}</dd>
+      <dd class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ t('set_sum_rows') }}</dd>
+    </div>
+  </dl>
 
   <div class="grid gap-6 lg:grid-cols-2">
     <section class="nm-card">
@@ -28,10 +59,12 @@
     </section>
 
     <section class="nm-card">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-sm font-semibold">{{ t('set_health') }}</h2>
         <span id="set-health-state"></span>
         <button id="set-health-refresh" type="button" class="nm-btn ml-auto px-2 py-1 text-xs">{{ t('refresh') }}</button>
+        <button id="set-health-copy" type="button" data-copy-json title="{{ t('set_copy_json_tip') }}" class="nm-btn px-2 py-1 text-xs">{{ t('set_copy_json') }}</button>
+        <button id="set-diag-copy" type="button" data-copy-diag title="{{ t('set_copy_diag_tip') }}" class="nm-btn px-2 py-1 text-xs">{{ t('set_copy_diag') }}</button>
         <a href="/api/health" target="_blank" rel="noopener" class="nm-btn px-2 py-1 text-xs">/api/health ↗</a>
       </div>
       <pre id="set-health-json" class="nm-scroll mt-3 max-h-64 overflow-auto rounded-md bg-slate-950 p-3 font-mono text-[12px] text-slate-200">…</pre>
@@ -47,19 +80,27 @@
   </div>
 
   <section class="nm-card p-0">
-    <div class="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-      <h2 class="text-sm font-semibold">{{ t('set_coverage') }}</h2>
-      <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('set_coverage_hint') }}</p>
+    <div class="flex flex-wrap items-start gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold">{{ t('set_coverage') }}</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('set_coverage_hint') }}</p>
+      </div>
+      <div id="set-tier-filter" role="group" aria-label="{{ t('set_filter_label') }}" class="flex flex-wrap gap-1.5">
+        <button type="button" data-tier-filter="all" aria-pressed="true" class="{{ pill_cls }}">{{ t('set_filter_all') }} <span class="tabular-nums opacity-70">{{ coverage_summary.groups }}</span></button>
+        {% for tier in (1, 2, 3) %}
+        <button type="button" data-tier-filter="{{ tier }}" aria-pressed="false" class="{{ pill_cls }}">Tier {{ tier }} <span class="tabular-nums opacity-70">{{ coverage_summary.per_tier[tier] }}</span></button>
+        {% endfor %}
+      </div>
     </div>
     <div class="overflow-x-auto">
       <table class="min-w-full text-sm">
         <thead class="border-b border-slate-200 dark:border-slate-800"><tr>
           <th class="nm-th">{{ t('set_tier') }}</th><th class="nm-th">{{ t('set_group') }}</th>
           <th class="nm-th">{{ t('dir_c2h') }}</th><th class="nm-th">{{ t('dir_h2c') }}</th><th class="nm-th">{{ t('set_not_supported') }}</th></tr></thead>
-        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        <tbody id="set-coverage-rows" class="divide-y divide-slate-100 dark:divide-slate-800">
           {% for row in coverage %}
-          <tr data-coverage-row="{{ row.key }}">
-            <td class="nm-td"><span class="nm-chip bg-slate-100 text-slate-700 ring-slate-500/20 dark:bg-slate-800 dark:text-slate-300">Tier {{ row.tier }}</span></td>
+          <tr data-coverage-row="{{ row.key }}" data-tier="{{ row.tier }}">
+            <td class="nm-td"><span data-tier-badge="{{ row.tier }}" class="nm-chip {{ tier_badge[row.tier] }}">Tier {{ row.tier }}</span></td>
             <td class="nm-td font-medium">{{ t(row.key) }}</td>
             {% for v in [row.c2h, row.h2c] %}
             <td class="nm-td tabular-nums"><span class="{{ 'text-emerald-600 dark:text-emerald-400' if v >= 99.9 else 'text-amber-600 dark:text-amber-400' }} font-semibold">{{ '%g'|format(v) }}%</span></td>
@@ -81,25 +122,19 @@
     </div>
   </section>
 </div>
+{# Safe diagnostics for "Copy diagnostics": never the API key (not even masked) and no credentials. #}
+<script type="application/json" id="set-diag-data">{{ {
+  "version": version,
+  "llm_api_key_configured": llm.configured,
+  "llm_model": llm.model,
+  "llm_api_base_url": llm.base_url,
+  "llm_timeout_seconds": llm.timeout,
+  "ai_complex_commands": llm.complex,
+  "rule_coverage_percent": coverage_summary.overall,
+  "storage_rows": db_info.counts,
+}|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}
-<script>
-(function () {
-  var NM = window.NM, T = NM.T;
-  function check() {
-    var t0 = performance.now();
-    fetch("/api/health?lang=" + (window.NM_LANG || "th"), { cache: "no-store" })
-      .then(function (r) { return r.json(); })
-      .then(function (h) {
-        document.getElementById("set-health-ms").textContent = Math.round(performance.now() - t0) + " ms";
-        document.getElementById("set-health-json").textContent = JSON.stringify(h, null, 2);
-        document.getElementById("set-health-state").replaceChildren(NM.chip(h.ai_available ? "success" : "review", h.ai_available ? T.health_ai_ready : T.health_rule_only));
-      })
-      .catch(function () { document.getElementById("set-health-state").replaceChildren(NM.chip("error", T.health_offline)); });
-  }
-  document.getElementById("set-health-refresh").addEventListener("click", check);
-  check();
-})();
-</script>
+<script src="/static/js/settings.js?v={{ asset_v }}"></script>
 {% endblock %}

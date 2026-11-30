@@ -112,8 +112,8 @@ class TestBatchPageMarkup:
         assert html.index('id="batch-bar"') < html.index('id="batch-summary"') < html.index('id="batch-rows"')
 
     def test_asset_version_bumped(self, client):
-        assert web.ASSET_VERSION == "0.6.8"
-        assert "/static/js/batch.js?v=0.6.8" in client.get("/batch?lang=en").text
+        assert web.ASSET_VERSION == "0.6.9"
+        assert "/static/js/batch.js?v=0.6.9" in client.get("/batch?lang=en").text
 
 
 class TestI18n:

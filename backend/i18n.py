@@ -312,6 +312,43 @@ UI: dict[str, dict[str, str]] = {
         "th": "โหลดกราฟวิเคราะห์ไม่สำเร็จ ลองรีเฟรชหน้านี้",
         "en": "Could not load the analytics charts. Try refreshing the page.",
     },
+    # ---- module 6: settings summary strip, diagnostics helpers, tier filter
+    "set_sum_ai": {"th": "เอนจิน AI", "en": "AI Engine"},
+    "set_sum_ai_tip": {
+        "th": "สถานะ AI จาก /api/health และโมเดลที่ใช้งานอยู่ (ไม่แสดง API Key)",
+        "en": "AI status from /api/health and the active model (the API key is never shown)",
+    },
+    "set_sum_ai_ready": {"th": "AI พร้อมใช้งาน", "en": "AI Ready"},
+    "set_sum_ai_offline": {"th": "ออฟไลน์", "en": "Offline"},
+    "set_sum_latency": {"th": "เวลาตอบสนอง Health", "en": "Health Latency"},
+    "set_sum_latency_tip": {
+        "th": "เวลาตอบกลับของ /api/health วัดใหม่ทุกครั้งที่กดรีเฟรช",
+        "en": "Round-trip time of /api/health, measured again on every Refresh",
+    },
+    "set_sum_coverage": {"th": "ความครอบคลุมของกฎ", "en": "Rule Coverage"},
+    "set_sum_coverage_tip": {
+        "th": "ค่าเฉลี่ยของ Cisco → Huawei และ Huawei → Cisco ทุกกลุ่มใน Tier 1–3",
+        "en": "Average of Cisco → Huawei and Huawei → Cisco across every group in Tiers 1–3",
+    },
+    "set_sum_coverage_groups": {"th": "รวม Tier 1–3 ({n} กลุ่ม)", "en": "Tiers 1–3 ({n} groups)"},
+    "set_sum_storage": {"th": "ข้อมูลในฐานข้อมูล", "en": "Database Storage"},
+    "set_sum_storage_tip": {
+        "th": "จำนวนแถวรวมของประวัติการแปลง ทะเบียนอุปกรณ์ และประวัติการส่งคำสั่ง",
+        "en": "Total rows across Conversions, Inventory and Deployments",
+    },
+    "set_sum_rows": {"th": "แถว (การแปลง + อุปกรณ์ + การส่งคำสั่ง)", "en": "rows (conversions + inventory + deployments)"},
+    "set_copy_json": {"th": "คัดลอก JSON", "en": "Copy JSON"},
+    "set_copy_json_tip": {
+        "th": "คัดลอกผลลัพธ์ /api/health ล่าสุดในรูปแบบ JSON ที่จัดรูปแล้ว",
+        "en": "Copy the latest /api/health payload as formatted JSON",
+    },
+    "set_copy_diag": {"th": "คัดลอกข้อมูลวินิจฉัย", "en": "Copy diagnostics"},
+    "set_copy_diag_tip": {
+        "th": "คัดลอกเวอร์ชัน การตั้งค่า LLM สถานะ health ความครอบคลุม และจำนวนแถว — ไม่มี API Key หรือรหัสผ่าน",
+        "en": "Copy version, LLM settings, health, coverage and row counts — no API key or credentials",
+    },
+    "set_filter_label": {"th": "กรองตามระดับ", "en": "Filter by tier"},
+    "set_filter_all": {"th": "ทั้งหมด", "en": "All"},
 }
 
 

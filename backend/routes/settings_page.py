@@ -69,12 +69,21 @@ def coverage_matrix() -> list[dict]:
     return rows
 
 
+def coverage_summary(rows: list[dict]) -> dict:
+    """Overall % (mean of every C→H and H→C value) plus the row count per tier for the filter pills."""
+    values = [v for r in rows for v in (r["c2h"], r["h2c"])]
+    overall = round(sum(values) / len(values), 1) if values else 0.0
+    per_tier = {tier: sum(1 for r in rows if r["tier"] == tier) for tier in (1, 2, 3)}
+    return {"overall": overall, "per_tier": per_tier, "groups": len(rows)}
+
+
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, settings: Settings = Depends(get_settings),
                   db: Database = Depends(get_db)) -> Response:
     with db.connect() as conn:
         counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                   for t in ("conversions", "devices", "deployments")}
+    coverage = coverage_matrix()
     return render_page(
         request, "settings.html", "nav_m6", settings,
         llm={
@@ -85,8 +94,9 @@ def settings_page(request: Request, settings: Settings = Depends(get_settings),
             "timeout": settings.llm_timeout_seconds,
             "complex": settings.complex_command_prefixes,
         },
-        coverage=coverage_matrix(),
-        db_info={"path": str(db.path), "counts": counts},
+        coverage=coverage,
+        coverage_summary=coverage_summary(coverage),
+        db_info={"path": str(db.path), "counts": counts, "total": sum(counts.values())},
         version=ASSET_VERSION,
     )
 
