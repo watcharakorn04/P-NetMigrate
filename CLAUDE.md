@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1489 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1517 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -324,6 +324,7 @@ frontend/                   UI only (no Python): served by the backend, see fron
     partials/               theme_init.html (theme before first paint)  styles.html (Tailwind CDN,
                             config, fonts, nm-* component classes)  header.html (top bar)
                             sidenav.html (8-module nav)  footer.html
+                            convert_tabs.html (Single/Batch switcher, included by both pages)
     convert_single.html  batch.html  inventory.html  deploy.html
     history.html  history_detail.html  settings.html  topology.html  hardware.html
   static/                   mounted at /static
@@ -335,7 +336,7 @@ tests/
   helpers.py
   fixtures/                 cisco_tier1.txt  cisco_tier23.txt  cisco_with_secrets.txt
                             huawei_tier1.txt huawei_tier23.txt huawei_with_secrets.txt
-  js/convert_harness.js     Node harness running real page scripts (skipped without Node)
+  js/convert_harness.js  js/align_harness.js   Node harnesses running real page scripts (skipped without Node)
   test_secret_stripper.py  test_prescan.py  test_tier1_rules.py  test_tier2_rules.py
   test_tier3_rules.py  test_ai_hybrid.py  test_batch.py  test_deploy.py  test_history.py
   test_inventory_hardware.py  test_topology_settings.py  test_web_ui.py  test_ui_samples.py

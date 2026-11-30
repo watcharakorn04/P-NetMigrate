@@ -44,12 +44,100 @@
   function updateCount() {
     var text = editor.value;
     $("line-count").textContent = text ? text.split(/\r?\n/).length : 0;
+    renderGutter();
+  }
+
+  // ---------------------------------------------------------------- source line numbers
+  // The textarea does not wrap (wrap="off"), so source line N always sits at
+  // padTop + (N - 1) * lineHeight inside it; the gutter and the highlight bar rely on that.
+  var gutter = $("editor-gutter"), srcHighlight = $("src-highlight");
+  var gutterCount = 0, highlightedLine = 0;
+
+  function cssPx(prop, fallback) {
+    if (typeof window.getComputedStyle !== "function") return fallback;
+    var v = parseFloat(window.getComputedStyle(editor)[prop]);
+    return isFinite(v) && v > 0 ? v : fallback;
+  }
+  function lineHeight() { return cssPx("lineHeight", 20); }
+  function padTop() { return cssPx("paddingTop", 12); }
+
+  function renderGutter() {
+    if (!gutter) return;
+    var text = editor.value;
+    var n = text ? text.split(/\r?\n/).length : 1;
+    if (n !== gutterCount) {
+      gutterCount = n;
+      var parts = new Array(n);
+      for (var i = 0; i < n; i++) parts[i] = i + 1;
+      gutter.textContent = parts.join("\n");
+    }
+    syncGutter();
+  }
+
+  function positionHighlight() {
+    if (!srcHighlight || !srcHighlight.style) return;
+    if (!highlightedLine || highlightedLine > gutterCount) { srcHighlight.classList.add("hidden"); return; }
+    var lh = lineHeight();
+    var top = padTop() + (highlightedLine - 1) * lh - (editor.scrollTop || 0);
+    srcHighlight.style.top = top + "px";
+    srcHighlight.classList.toggle("hidden", top < -lh || top > (editor.clientHeight || 0));
+  }
+
+  function syncGutter() {
+    if (gutter) gutter.scrollTop = editor.scrollTop || 0;
+    positionHighlight();
+  }
+  editor.addEventListener("scroll", syncGutter);
+
+  function highlightSource(line) { highlightedLine = line || 0; positionHighlight(); }
+
+  // Scroll the editor so source `line` is level with `row` (a result line) on screen.
+  // Without a row (or when the panes are stacked) the line is centred instead.
+  function alignSource(line, row) {
+    var lh = lineHeight(), lineTop = padTop() + (line - 1) * lh, target;
+    if (row && sideBySide()) {
+      target = lineTop - (row.getBoundingClientRect().top - editor.getBoundingClientRect().top);
+    } else {
+      target = lineTop - (editor.clientHeight - lh) / 2;
+    }
+    editor.scrollTop = Math.max(0, target);
+    highlightSource(line);
+  }
+
+  // Sync-scroll: bring source `line` near the top of the editor viewport (one line of
+  // context above it), smoothly, and flash the highlight bar so the eye finds it.
+  function anchorSourceTop(line) {
+    var lh = lineHeight();
+    var target = Math.max(0, (line - 2) * lh);  // line lands one row below the top padding
+    if (typeof editor.scrollTo === "function") {
+      try { editor.scrollTo({ top: target, behavior: "smooth" }); } catch (e) { editor.scrollTop = target; }
+    } else {
+      editor.scrollTop = target;
+    }
+    highlightSource(line);
+    flashHighlight();
+  }
+
+  var flashTimer = 0;
+  var FLASH = ["ring-2", "ring-inset", "ring-teal-500/70", "dark:ring-teal-400/70"];
+  function flashHighlight() {
+    if (!srcHighlight || !srcHighlight.classList) return;
+    FLASH.forEach(function (c) { srcHighlight.classList.add(c); });
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () {
+      FLASH.forEach(function (c) { srcHighlight.classList.remove(c); });
+    }, 700);
+  }
+
+  function sideBySide() {
+    return typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1024px)").matches;
   }
 
   // ---------------------------------------------------------------- input helpers
   editor.addEventListener("input", function () {
     currentFile = null;
     $("file-name").textContent = "";
+    highlightedLine = 0;
     updateCount();
     saveDraft();
   });
@@ -63,7 +151,7 @@
     editor.dispatchEvent(new Event("input", { bubbles: true }));  // resets currentFile
     currentFile = file || null;
     $("file-name").textContent = name || "";
-    $("error").textContent = "";
+    $("error").textContent = "";    showSource(false);  // new source text (upload, sample, clear): back to the editable split view
   }
 
   fileInput.addEventListener("change", function () {
@@ -155,6 +243,13 @@
     $("ps-supported").textContent = p.supported_lines;
     $("ps-unsupported").textContent = p.unsupported_lines;
     $("ps-secrets").textContent = p.secret_stripped_count;
+    var summary = $("ps-summary");
+    if (summary) {
+      summary.textContent = "· " + T.coverage + " " + $("ps-coverage").textContent +
+        " · " + T.unsupported_lines + " " + p.unsupported_lines;
+    }
+    var panel = $("prescan-panel");
+    if (panel) panel.open = true;
     var list = $("ps-list");
     list.replaceChildren();
     if (!p.unsupported_items.length) { list.appendChild(el("li", "text-slate-400", T.none)); return; }
@@ -179,22 +274,52 @@
   // ---------------------------------------------------------------- result
   function modeName(m) { return T["mode_" + m] || m; }
 
+  var CODE_COMPACT = "truncate whitespace-pre";
+  var CODE_WRAP = "whitespace-pre-wrap break-all";
+
+  // Toggle a compact (truncated) explanation line between one line and its full text.
+  function toggleCompact(pre) {
+    var expanded = pre.getAttribute("data-expanded") === "1";
+    if (!expanded && pre.scrollWidth <= pre.clientWidth) return false;  // nothing hidden
+    CODE_COMPACT.split(" ").forEach(function (c) { pre.classList.toggle(c, expanded); });
+    CODE_WRAP.split(" ").forEach(function (c) { pre.classList.toggle(c, !expanded); });
+    pre.setAttribute("data-expanded", expanded ? "0" : "1");
+    return true;
+  }
+
   function renderLines() {
     var r = lastResult, box = $("result-lines"), showLabels = $("show-labels").checked;
     box.replaceChildren();
+    syncLine = 0;
     r.lines.forEach(function (line) {
-      var row = el("div", "group flex items-start gap-3 border-l-4 pl-2 pr-4 " + STRIPE[line.provenance] + " " + (ROW_TINT[line.provenance] || "") +
-        " hover:bg-slate-100/70 dark:hover:bg-slate-800/50");
-      row.appendChild(el("span", "w-8 shrink-0 select-none text-right text-xs leading-6 tabular-nums text-slate-400", line.source_line || ""));
+      var row = el("div", "group flex min-h-5 items-start gap-3 border-l-4 pl-2 pr-4 " + STRIPE[line.provenance] + " " + (ROW_TINT[line.provenance] || "") +
+        " hover:bg-slate-100/70 dark:hover:bg-slate-800/50" + (line.source_line ? " cursor-pointer" : ""));
+      var num = el("span", "w-9 shrink-0 select-none text-right text-xs leading-5 tabular-nums " +
+        (line.source_line ? "text-teal-600 group-hover:font-semibold dark:text-teal-400" : "text-slate-300 dark:text-slate-600"),
+        line.source_line || "·");
+      if (line.source_line) {
+        row.setAttribute("data-src-line", String(line.source_line));
+        num.title = T.jump_to_source ? T.jump_to_source + " " + line.source_line : String(line.source_line);
+      }
+      row.appendChild(num);
       if (showLabels) {
-        var badge = el("span", "mt-0.5 inline-flex w-48 shrink-0 justify-center truncate rounded px-1.5 py-0.5 font-sans text-[11px] font-medium leading-4 ring-1 ring-inset " + BADGE[line.provenance], line.label);
+        var badge = el("span", "my-px inline-flex w-32 shrink-0 justify-center truncate rounded px-1.5 font-sans text-[11px] font-medium leading-[18px] ring-1 ring-inset xl:w-44 " + BADGE[line.provenance], line.label);
         badge.title = line.label;
         row.appendChild(badge);
       }
-      var code = el("pre", "min-w-0 flex-1 whitespace-pre-wrap break-all " + (line.is_comment ? "text-slate-500 dark:text-slate-400" : ""), line.text || " ");
+      // Every result row stays one source-line tall so the panes don't drift apart.
+      // Comments / explanations (and unconverted / not-needed lines) are cut to one line
+      // with an ellipsis; the full text is on hover and a click on the text expands it.
+      var compact = line.is_comment || line.provenance === "UNCONVERTED" || line.provenance === "NOT_NEEDED";
+      var code = el("pre", "min-w-0 flex-1 " + (compact ? CODE_COMPACT : CODE_WRAP) +
+        (line.is_comment ? " text-slate-500 dark:text-slate-400" : ""), line.text || " ");
+      if (compact && line.text) {
+        code.title = line.text;
+        code.setAttribute("data-compact", "1");
+      }
       row.appendChild(code);
       if (line.warning) {
-        var warn = el("span", "mt-1 shrink-0 cursor-help text-amber-500", "⚠");
+        var warn = el("span", "shrink-0 cursor-help leading-5 text-amber-500", "⚠");
         warn.title = line.warning;
         row.appendChild(warn);
       }
@@ -273,13 +398,17 @@
   function renderResult(r) {
     lastResult = r;
     $("result-empty").classList.add("hidden");
-    $("result-lines").classList.remove("hidden");
+    var panel = $("prescan-panel");
+    if (panel) panel.open = false;  // the drawer overlays the result; get it out of the way
     $("copy-btn").disabled = false;
     $("download-btn").disabled = false;
     $("mode-info").textContent = T.requested_mode + ": " + modeName(r.requested_mode) + " · " + T.effective_mode + ": " + modeName(r.effective_mode);
     renderMessages(r);
     renderLegend(r);
     renderLines();
+    renderAligned();
+    sourceCollapsed = view === "align";
+    applyView();
     renderSelective(r);
   }
 
@@ -308,7 +437,229 @@
     post("/api/convert/selected", fd).then(renderResult).catch(function () {});
   });
 
-  $("show-labels").addEventListener("change", function () { if (lastResult) renderLines(); });
+  $("show-labels").addEventListener("change", function () { if (lastResult) { renderLines(); renderAligned(); } });
+
+  // ---------------------------------------------------------------- Line-by-Line aligned view
+  // One row per source line (1..N): the source text on the left and every output line that
+  // came from it on the right, so both sides share one row and one scrollbar however the
+  // target vendor reorders its config. Output lines without a source line (system-generated
+  // view exits, BGP ipv4-family, …) stay with the source row whose output they follow;
+  // those before the first / after the last mapped line get a row of their own.
+  var VENDOR_NAME = { cisco_ios_xe: "Cisco IOS-XE", huawei_vrp: "Huawei VRP" };
+  var SEPARATOR = /^\s*(!.*|#.*)?$/;  // blank, "!" and "#" lines carry no command
+  var view = "align";
+
+  function srcRow(target) {
+    return target && typeof target.closest === "function" ? target.closest("[data-src-line]") : null;
+  }
+  function alignRows(r, sourceLines) {
+    var buckets = {}, pre = [], pending = [], lastSrc = 0, max = sourceLines.length;
+    r.lines.forEach(function (line) {
+      var src = line.source_line;
+      if (!src) { pending.push(line); return; }
+      if (pending.length) {
+        if (lastSrc) Array.prototype.push.apply(buckets[lastSrc], pending);
+        else Array.prototype.push.apply(pre, pending);
+        pending = [];
+      }
+      (buckets[src] = buckets[src] || []).push(line);
+      lastSrc = src;
+      if (src > max) max = src;
+    });
+    if (!lastSrc) { pre = pending; pending = []; }
+    return { buckets: buckets, pre: pre, post: pending, count: max };
+  }
+
+  // One-line cell text: cut with an ellipsis, full text on hover, click expands it.
+  function compactCode(text, extra) {
+    var code = el("pre", "min-w-0 flex-1 " + CODE_COMPACT + (extra ? " " + extra : ""), text || " ");
+    if (text) { code.title = text; code.setAttribute("data-compact", "1"); }
+    return code;
+  }
+
+  function outputCell(lines, showLabels) {
+    var cell = el("div", "min-w-0");
+    lines.forEach(function (line) {
+      var item = el("div", "flex min-h-5 items-start gap-2 border-l-4 pl-2 pr-3 " + STRIPE[line.provenance] + " " + (ROW_TINT[line.provenance] || ""));
+      if (showLabels) {
+        var badge = el("span", "my-px inline-flex w-28 shrink-0 justify-center truncate rounded px-1.5 font-sans text-[11px] font-medium leading-[18px] ring-1 ring-inset xl:w-36 " + BADGE[line.provenance], line.label);
+        badge.title = line.label;
+        item.appendChild(badge);
+      }
+      item.appendChild(compactCode(line.text, line.is_comment ? "text-slate-500 dark:text-slate-400" : ""));
+      if (line.warning) {
+        var warn = el("span", "shrink-0 cursor-help leading-5 text-amber-500", "⚠");
+        warn.title = line.warning;
+        item.appendChild(warn);
+      }
+      cell.appendChild(item);
+    });
+    return cell;
+  }
+
+  function placeholderCell(text, tip) {
+    var cell = el("div", "flex min-h-5 min-w-0 items-center border-l-4 border-transparent pl-2 pr-3");
+    var chip = el("span", "inline-flex rounded px-1.5 font-sans text-[11px] font-medium leading-[18px] text-slate-500 ring-1 ring-inset ring-slate-300 dark:text-slate-400 dark:ring-slate-600", text);
+    if (tip) chip.title = tip;
+    cell.appendChild(chip);
+    return cell;
+  }
+
+  var ALIGN_ROW = "grid grid-cols-2 border-b border-slate-100 hover:bg-slate-100/70 dark:border-slate-800/70 dark:hover:bg-slate-800/50";
+  var ALIGN_LEFT = "flex min-h-5 min-w-0 items-start gap-3 border-r border-slate-200 pr-3 dark:border-slate-800";
+  var ALIGN_NUM = "w-9 shrink-0 select-none text-right text-xs leading-5 tabular-nums ";
+
+  function alignRow(lineNo, srcText, out, showLabels) {
+    var row = el("div", ALIGN_ROW + (lineNo ? " cursor-pointer" : ""));
+    var left = el("div", ALIGN_LEFT);
+    left.appendChild(el("span", ALIGN_NUM + (lineNo ? "text-slate-400 dark:text-slate-500" : "text-slate-300 dark:text-slate-600"), lineNo || "·"));
+    left.appendChild(compactCode(srcText, lineNo ? "" : "font-sans text-xs italic text-slate-400 dark:text-slate-500"));
+    row.appendChild(left);
+    if (lineNo) row.setAttribute("data-src-line", String(lineNo));
+    if (out.length) row.appendChild(outputCell(out, showLabels));
+    else if (lineNo && !SEPARATOR.test(srcText)) row.appendChild(placeholderCell(T.align_merged, T.align_merged_tip));
+    else row.appendChild(el("div", "min-h-5"));
+    return row;
+  }
+
+  function renderAligned() {
+    var box = $("result-align"), r = lastResult;
+    if (!box || !r) return;
+    box.replaceChildren();
+    var showLabels = $("show-labels").checked;
+    var text = lastRequest ? lastRequest.text : "";
+    var source = text ? text.split(/\r?\n/) : [];
+    var a = alignRows(r, source);
+
+    var head = el("div", "sticky top-0 z-10 grid grid-cols-2 border-b border-slate-200 bg-white/95 font-sans text-[11px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 dark:text-slate-400");
+    head.appendChild(el("div", "truncate border-r border-slate-200 py-1.5 pl-12 pr-3 dark:border-slate-800",
+      T.align_source + " · " + (VENDOR_NAME[r.source_vendor] || r.source_vendor)));
+    head.appendChild(el("div", "truncate py-1.5 pl-3 pr-3",
+      T.align_target + " · " + (VENDOR_NAME[r.target_vendor] || r.target_vendor)));
+    box.appendChild(head);
+
+    if (a.pre.length) box.appendChild(alignRow(0, T.align_generated, a.pre, showLabels));
+    for (var n = 1; n <= a.count; n++) {
+      box.appendChild(alignRow(n, source[n - 1] || "", a.buckets[n] || [], showLabels));
+    }
+    if (a.post.length) box.appendChild(alignRow(0, T.align_generated, a.post, showLabels));
+  }
+
+  // Line-by-Line <-> Final Output. Copy / Download always export the reordered target config.
+  function applyView() {
+    var isFinal = view === "final";
+    document.querySelectorAll("[data-view]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-view") === view ? "true" : "false");
+    });
+    if (isFinal) sourceCollapsed = false;
+    var sync = $("sync-scroll-wrap");
+    if (sync) sync.classList.toggle("lg:inline-flex", isFinal);  // sync-scroll only drives Final Output
+    if (!lastResult) return;
+    $("result-lines").classList.toggle("hidden", !isFinal);
+    $("result-align").classList.toggle("hidden", isFinal);    applyLayout();
+  }
+  document.querySelectorAll("[data-view]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      view = b.getAttribute("data-view");
+      sourceCollapsed = view === "align";  // Final Output restores the split, Line-by-Line goes full width
+      applyView();
+    });
+  });
+
+  // Line-by-Line already shows every source line in its left column, so the source editor is
+  // collapsed and the result card spans the full width. Final Output, Edit Source, Clear,
+  // a sample or an upload restore the two-column split.
+  var sourceCollapsed = false;
+  function applyLayout() {
+    var collapse = sourceCollapsed && !!lastResult && view === "align";
+    $("source-card").classList.toggle("hidden", collapse);
+    $("result-card").classList.toggle("lg:col-span-2", collapse);
+    var edit = $("edit-source-btn");
+    edit.classList.toggle("hidden", !collapse);
+    edit.classList.toggle("inline-flex", collapse);
+    if (!collapse) { renderGutter(); positionHighlight(); }  // the editor was measured while hidden
+  }
+  function showSource(focus) {
+    sourceCollapsed = false;
+    applyLayout();
+    if (focus && typeof editor.focus === "function") editor.focus();
+  }
+  $("edit-source-btn").addEventListener("click", function () { showSource(true); });
+  applyView();
+
+  // Drawers (pre-scan, warnings) overlay the result: only one is open at a time, Esc closes it.
+  var drawers = document.querySelectorAll("[data-drawer]");
+  drawers.forEach(function (d) {
+    d.addEventListener("toggle", function () {
+      if (d.open) drawers.forEach(function (o) { if (o !== d) o.open = false; });
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") drawers.forEach(function (d) { d.open = false; });
+  });
+
+  // Hover an aligned row -> highlight its source line in the editor; click -> bring it level.
+  var alignBox = $("result-align");
+  alignBox.addEventListener("mouseover", function (e) {
+    var row = srcRow(e.target);
+    if (row) highlightSource(Number(row.getAttribute("data-src-line")));
+  });
+  alignBox.addEventListener("click", function (e) {
+    if (typeof window.getSelection === "function" && String(window.getSelection())) return;  // copying text
+    var pre = e.target && typeof e.target.closest === "function" ? e.target.closest("pre[data-compact]") : null;
+    if (pre) toggleCompact(pre);
+    var row = srcRow(e.target);
+    if (row) alignSource(Number(row.getAttribute("data-src-line")), row);
+  });
+
+  // ---------------------------------------------------------------- result ⇄ source comparison
+  var resultBox = $("result-lines");
+  function syncOn() { var s = $("sync-scroll"); return !!(s && s.checked) && sideBySide(); }
+
+  // Hover a result line → highlight its source line; click → bring the source line level with it.
+  resultBox.addEventListener("mouseover", function (e) {
+    var row = srcRow(e.target);
+    if (row) highlightSource(Number(row.getAttribute("data-src-line")));
+  });
+  resultBox.addEventListener("click", function (e) {
+    var sel0 = typeof window.getSelection === "function" ? String(window.getSelection()) : "";
+    var pre = !sel0 && e.target && typeof e.target.closest === "function" ? e.target.closest("pre[data-compact]") : null;
+    if (pre) toggleCompact(pre);
+    var row = srcRow(e.target);
+    if (!row) return;
+    var sel = typeof window.getSelection === "function" ? String(window.getSelection()) : "";
+    if (sel) return;  // the user is selecting text to copy, not jumping
+    alignSource(Number(row.getAttribute("data-src-line")), row);
+  });
+
+  // Scrolling the result anchors the source pane to the top-most visible result row that
+  // carries a data-src-line: that source line is scrolled near the top of the editor.
+  // Only re-anchors when the anchor line changes, so a smooth scroll is never restarted
+  // on every scroll frame.
+  var syncQueued = false, syncLine = 0;
+  function topSourceRow() {
+    var boxTop = resultBox.getBoundingClientRect().top;
+    var rows = resultBox.children;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.getBoundingClientRect().bottom <= boxTop + 1) continue;  // scrolled past
+      if (r.hasAttribute("data-src-line")) return r;
+    }
+    return null;
+  }
+  resultBox.addEventListener("scroll", function () {
+    if (!syncOn() || syncQueued) return;
+    syncQueued = true;
+    window.requestAnimationFrame(function () {
+      syncQueued = false;
+      var row = topSourceRow();
+      if (!row) return;
+      var line = Number(row.getAttribute("data-src-line"));
+      if (!line || line === syncLine) return;
+      syncLine = line;
+      anchorSourceTop(line);
+    });
+  });
 
   // ---------------------------------------------------------------- copy / download (clean CLI text)
   $("copy-btn").addEventListener("click", function () {

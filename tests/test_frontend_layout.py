@@ -6,7 +6,10 @@ without touching backend code. The rendered pages must stay exactly as before.
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -102,3 +105,179 @@ class TestPartials:
         assert 'aria-current="true">EN</a>' in en
         nav = en.split('id="sidenav"')[1].split("</nav>")[0]
         assert 'href="/batch" data-nav="nav_m2"' in nav and nav.count('aria-current="page"') == 1
+
+
+class TestConversionWorkspace:
+    """Single / Batch switcher tabs and the side-by-side Single Conversion workspace."""
+
+    @pytest.mark.parametrize("path,active,other", [("/", "nav_m1", "nav_m2"), ("/batch", "nav_m2", "nav_m1")])
+    @pytest.mark.parametrize("lang", ["en", "th"])
+    def test_tabs_on_both_pages(self, client, path, active, other, lang):
+        html = client.get(f"{path}?lang={lang}").text
+        main = html.split("<main", 1)[1]
+        assert main.count("data-conv-tab=") == 2
+        assert f'href="/?lang={lang}" data-conv-tab="nav_m1"' in main
+        assert f'href="/batch?lang={lang}" data-conv-tab="nav_m2"' in main
+        assert re.search(rf'data-conv-tab="{active}"[^>]*\s+aria-current="page"', main)
+        assert not re.search(rf'data-conv-tab="{other}"[^>]*\s+aria-current="page"', main)
+        # the 8-module side navigation is untouched
+        nav = html.split('id="sidenav"')[1].split("</nav>")[0]
+        assert nav.count("data-nav=") == 8 and nav.count('aria-current="page"') == 1
+
+    def test_tabs_have_dark_variants(self):
+        tabs = (PARTIALS / "convert_tabs.html").read_text(encoding="utf-8")
+        assert "dark:border-slate-800" in tabs and "dark:text-teal-300" in tabs
+
+    def test_single_page_keeps_every_script_id(self, client):
+        html = client.get("/?lang=en").text
+        for id_ in ("direction", "file-input", "clear-btn", "file-name", "line-count", "editor", "prescan-btn",
+                    "convert-btn", "busy", "error", "prescan-empty", "prescan-body", "ps-coverage", "ps-bar",
+                    "ps-total", "ps-supported", "ps-unsupported", "ps-secrets", "ps-list", "mode-info",
+                    "show-labels", "copy-btn", "download-btn", "history-link", "notices", "warnings", "warn-count",
+                    "warn-list", "legend", "result-empty", "result-lines", "selective", "select-all", "send-wrap",
+                    "send-selected", "selective-list"):
+            assert html.count(f'id="{id_}"') == 1, id_
+        assert 'data-sample="cisco"' in html and 'data-sample="huawei"' in html
+        assert html.count("data-mode-card=") == 3
+
+    def test_side_by_side_workspace(self, client):
+        html = client.get("/?lang=en").text
+        grid = html.index("grid grid-cols-1 gap-4 lg:grid-cols-2")
+        # source pane (gutter + editor) comes first, result pane right beside it, in the same grid
+        assert grid < html.index('id="editor-gutter"') < html.index('id="editor"') < html.index('id="result-lines"')
+        assert grid < html.index('id="prescan-panel"') < html.index('id="result-lines"')
+        assert 'wrap="off"' in html and 'id="sync-scroll"' in html
+        assert html.index('id="result-lines"') < html.index('id="selective"')
+
+    def test_new_ui_keys_bilingual(self):
+        from backend.i18n import UI
+        for key in ("conv_tabs_label", "sync_scroll", "sync_scroll_tip", "jump_to_source"):
+            assert UI[key]["en"] and UI[key]["th"], key
+
+
+CONVERT_JS = FRONTEND / "static" / "js" / "convert.js"
+ALIGN_HARNESS = REPO / "tests" / "js" / "align_harness.js"
+
+
+class TestAlignedComparisonView:
+    """Line-by-Line (source order 1..N, one shared scrollbar) ⇄ Final Output (reordered target config)."""
+
+    def test_asset_version_bumped(self, client):
+        assert web.ASSET_VERSION == "0.5.7"
+        assert "/static/js/convert.js?v=0.5.7" in client.get("/?lang=en").text
+
+    @pytest.mark.parametrize("lang,align,final", [("en", "Line-by-Line", "Final Output"),
+                                                  ("th", "เทียบทีละบรรทัด", "ผลลัพธ์สุดท้าย")])
+    def test_toggle_in_result_header(self, client, lang, align, final):
+        html = client.get(f"/?lang={lang}").text
+        toggle = html.split('id="view-toggle"', 1)[1].split("</div>", 1)[0]
+        assert toggle.count("data-view=") == 2
+        assert re.search(r'data-view="align" aria-pressed="true"', toggle)  # default after conversion
+        assert re.search(r'data-view="final" aria-pressed="false"', toggle)
+        assert f">{align}</button>" in toggle and f">{final}</button>" in toggle
+        # sits with Show labels / Copy / Download in the result header
+        assert html.index('id="view-toggle"') < html.index('id="show-labels"') < html.index('id="copy-btn"')
+
+    def test_toggle_has_dark_variants(self):
+        tpl = (TEMPLATES / "convert_single.html").read_text(encoding="utf-8")
+        toggle = tpl.split('id="view-toggle"', 1)[1].split("</div>", 1)[0]
+        assert "dark:bg-slate-800" in toggle and "dark:aria-pressed:text-teal-300" in toggle
+
+    def test_both_view_panes_exist(self, client):
+        html = client.get("/?lang=en").text
+        assert html.count('id="result-align"') == 1 and html.count('id="result-lines"') == 1
+        assert 'data-view-pane="align"' in html and 'data-view-pane="final"' in html
+        assert html.index('id="result-empty"') < html.index('id="result-align"') < html.index('id="result-lines"')
+
+    def test_prescan_and_warnings_are_compact_overlay_drawers(self, client):
+        html = client.get("/?lang=en").text
+        drawers = html.split('id="result-drawers"', 1)[1].split('id="notices"', 1)[0]
+        assert 'id="prescan-panel" data-drawer' in drawers and 'id="warnings" data-drawer' in drawers
+        # an open drawer overlays the result instead of pushing the comparison view down
+        assert drawers.count("absolute inset-x-0 top-full z-20") == 2
+        assert drawers.count("dark:bg-slate-900") >= 2
+
+    def test_new_view_keys_bilingual(self):
+        from backend.i18n import UI
+        for key in ("view_toggle_label", "view_line_by_line", "view_line_by_line_tip", "view_final_output",
+                    "view_final_output_tip", "align_source", "align_target", "align_merged", "align_merged_tip",
+                    "align_generated"):
+            assert UI[key]["en"] and UI[key]["th"], key
+
+    def test_source_and_result_cards_and_edit_source_button(self, client):
+        for lang, label in (("en", "Edit Source"), ("th", "แก้ไขต้นฉบับ")):
+            html = client.get(f"/?lang={lang}").text
+            assert html.count('id="source-card"') == 1 and html.count('id="result-card"') == 1
+            assert html.index('id="source-card"') < html.index('id="editor"') < html.index('id="result-card"')
+            header = html.split('id="result-card"', 1)[1].split('id="result-drawers"', 1)[0]
+            btn = header.split('id="edit-source-btn"', 1)[1].split("</button>", 1)[0]
+            assert label in btn and "hidden" in btn and "dark:text-teal-300" in btn
+            assert header.index('id="edit-source-btn"') < header.index('id="copy-btn"')
+
+    def test_prescan_panel_closed_on_load(self, client):
+        html = client.get("/?lang=en").text
+        tag = html.split('<details id="prescan-panel"', 1)[1].split(">", 1)[0]
+        assert "open" not in tag
+
+    def test_edit_source_keys_bilingual(self):
+        from backend.i18n import UI
+        for key in ("edit_source", "edit_source_tip"):
+            assert UI[key]["en"] and UI[key]["th"], key
+
+    def test_copy_and_download_export_final_text_in_both_modes(self):
+        js = CONVERT_JS.read_text(encoding="utf-8")
+        copy = js[js.index('$("copy-btn").addEventListener'):js.index('$("download-btn").addEventListener')]
+        download = js[js.index('$("download-btn").addEventListener'):js.index("function renderHistoryLink")]
+        assert "lastResult.text" in copy and "lastResult.text" in download
+        assert "view" not in copy.replace("preview", "") and "view" not in download
+
+    def test_aligned_cells_stay_one_line(self):
+        js = CONVERT_JS.read_text(encoding="utf-8")
+        body = js[js.index("function compactCode"):js.index("function outputCell")]
+        assert "CODE_COMPACT" in body and 'data-compact' in body and "code.title = text" in body
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js not installed")
+class TestAlignedViewBehaviour:
+    """Runs the real convert.js (stub DOM) on a reordered result."""
+
+    def _run(self, *args):
+        out = subprocess.run([shutil.which("node"), str(ALIGN_HARNESS), str(CONVERT_JS), *args],
+                             capture_output=True, text=True, timeout=30)
+        assert out.returncode == 0, out.stderr
+        return json.loads(out.stdout)
+
+    def test_rows_follow_source_order(self):
+        r = self._run()
+        assert r["view"] == "align" and not r["alignHidden"] and r["finalHidden"]
+        assert r["head"] == ["Source · Cisco IOS-XE", "Converted · Huawei VRP"]
+        rows = r["rows"]
+        assert [x["src"] for x in rows] == [None, "1", "2", "3", "4", "5", None]
+        assert rows[0] == {"src": None, "left": "GEN", "right": ["system-view"], "chip": None}  # generated header
+        assert rows[1]["left"] == "hostname R1" and rows[1]["right"] == ["sysname R1"]
+        assert rows[2]["left"] == "!" and rows[2]["right"] == [] and rows[2]["chip"] is None
+        assert rows[3]["left"] == "interface Gi1" and rows[3]["chip"] == "Mapped"
+        # generated "quit" stays with the source row whose output it follows
+        assert rows[4]["right"] == ["undo shutdown", "quit"]
+        assert rows[6]["right"] == ["save force"]  # trailing generated line gets its own row
+
+    def test_final_output_view(self):
+        r = self._run("final")
+        assert r["view"] == "final" and r["alignHidden"] and not r["finalHidden"]
+        # Final Output restores the two-column split
+        assert not r["sourceHidden"] and not r["resultSpan"] and not r["editVisible"]
+
+    def test_line_by_line_collapses_source_full_width(self):
+        r = self._run()
+        assert r["sourceHidden"] and r["resultSpan"] and r["editVisible"]
+        assert r["prescanOpen"] is False  # Convert keeps the pre-scan drawer closed
+
+    @pytest.mark.parametrize("action", ["edit", "clear"])
+    def test_edit_source_and_clear_restore_split(self, action):
+        r = self._run(action)
+        assert r["view"] == "align" and not r["alignHidden"]
+        assert not r["sourceHidden"] and not r["resultSpan"] and not r["editVisible"]
+
+    def test_switching_back_to_line_by_line_collapses_again(self):
+        r = self._run("realign")
+        assert r["view"] == "align" and r["sourceHidden"] and r["resultSpan"]
