@@ -2,11 +2,13 @@
 // a reordered result and prints the Line-by-Line rows as JSON:
 //   {view, finalHidden, alignHidden, sourceHidden, resultSpan, editVisible, prescanOpen, head,
 //    rows: [{src, left, right: [text...], chip}]}
-// usage: node align_harness.js <convert.js> [final|edit|clear|realign|bulk|bulk-sys]
+// usage: node align_harness.js <convert.js> [final|edit|clear|realign|bulk|bulk-sys|pipeline|pipeline-unsaved]
 //   final: click Final Output · edit: click Edit Source · clear: click Clear
 //   realign: Final Output, then Line-by-Line again
 //   bulk: AI Only result whose whole AI block is tagged with one source line (src 4)
 //   bulk-sys: the same, with System-generated credential advisories tagged mid-file (src 6, 11)
+//   pipeline: saved result (history_id 42): Check Hardware / Deploy links, Copy + quick-action toasts
+//   pipeline-unsaved: the same with history_id 0 (nothing saved, so no pipeline links)
 const fs = require("fs");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const action = process.argv[3] || "";
@@ -104,7 +106,15 @@ const SYS_RESULT = {
   warnings: [], notices: [], unconverted_items: [], ai_sent_line_numbers: [], provenance_counts: {}, history_id: 0,
 };
 SYS_RESULT.text = SYS_RESULT.lines.map((l) => l.text).join("\n");
-const RES = action === "bulk" ? BULK_RESULT : action === "bulk-sys" ? SYS_RESULT : RESULT;
+const RES = action === "bulk" ? BULK_RESULT : action === "bulk-sys" ? SYS_RESULT
+  : action === "pipeline" ? { ...RESULT, history_id: 42 } : RESULT;
+const toasts = [];
+if (action.startsWith("pipeline")) {
+  window.showToast = (msg, kind) => { toasts.push([kind, msg]); };
+  window.NM_I18N.toast_copied = "COPIED_TOAST"; window.NM_I18N.pipeline_opening = "OPENING"; window.NM_I18N.copied = "Copied";
+  global.document.execCommand = () => true;
+  ["pipeline-hardware", "pipeline-deploy"].forEach((id) => { byId(id).className = "hidden items-center"; byId(id).href = "/x"; });
+}
 global.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(RES) });
 
 eval(src);
@@ -117,6 +127,16 @@ const textOf = (n) => (n.tagName === "PRE" ? n.textContent : n.children.map(text
   if (action === "realign") viewBtns[0].click();
   if (action === "edit") byId("edit-source-btn").click();
   if (action === "clear") byId("clear-btn").click();
+  let pipeline = null;
+  if (action.startsWith("pipeline")) {
+    const link = (id) => ({ href: byId(id).href, hidden: byId(id).classList.contains("hidden"), flex: byId(id).classList.contains("inline-flex") });
+    pipeline = { hardware: link("pipeline-hardware"), deploy: link("pipeline-deploy"), history: byId("history-link").href };
+    const ta = makeNode("textarea"); ta.select = () => {};
+    const mk = global.document.createElement; global.document.createElement = (t) => (t === "textarea" ? ta : mk(t));
+    byId("copy-btn").click();
+    byId("pipeline-deploy").click();
+    pipeline.toasts = toasts.slice();
+  }
   const box = byId("result-align");
   const [head, ...rows] = box.children;
   const out = {
@@ -134,6 +154,7 @@ const textOf = (n) => (n.tagName === "PRE" ? n.textContent : n.children.map(text
       return { src: r.getAttribute("data-src-line"), left: left.children[1].textContent, right: pres,
                chip: right.children.length === 1 && right.children[0].tagName === "SPAN" ? right.children[0].textContent : null };
     }),
+    pipeline,
     copyText: RES.text,
     finalTexts: byId("result-lines").children.length,
     // Final Output rows in backend order: data-src-line, gutter number, command text

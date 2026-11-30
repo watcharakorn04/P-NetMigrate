@@ -28,7 +28,7 @@ function node(tag, id) {
 const nodes = {};
 const byId = (id) => (nodes[id] = nodes[id] || node("div", id));
 // the safe diagnostics blob exactly as settings.html renders it
-byId("set-diag-data").textContent = JSON.stringify({ version: "0.6.11", llm_api_key_configured: true, llm_model: "gpt-4o-mini",
+byId("set-diag-data").textContent = JSON.stringify({ version: "0.6.12", llm_api_key_configured: true, llm_model: "gpt-4o-mini",
   rule_coverage_percent: 100, storage_rows: { conversions: 2, devices: 1, deployments: 0 } });
 ["set-health-refresh", "set-health-copy", "set-diag-copy"].forEach((id) => { byId(id).textContent = id; });
 

@@ -145,8 +145,8 @@ class TestDeployMarkup:
             assert htmllib.escape(UI[key][lang], quote=False) in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.11"
-        assert "/static/js/deploy.js?v=0.6.11" in client.get("/deploy?lang=en").text
+        assert web.ASSET_VERSION == "0.6.12"
+        assert "/static/js/deploy.js?v=0.6.12" in client.get("/deploy?lang=en").text
 
 
 class TestPreselectHooks:

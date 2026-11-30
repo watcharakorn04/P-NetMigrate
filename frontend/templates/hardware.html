@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/guided_empty.html" import guided_steps %}
 {% block title %}{{ t('hw_title') }} · NetMigrate{% endblock %}
 
 {% block content %}
@@ -39,7 +40,7 @@
   </dl>
 
   <div class="grid gap-6 xl:grid-cols-5">
-    <section id="hw-form" class="nm-card min-w-0 scroll-mt-4 space-y-4 xl:col-span-2">
+    <section id="hw-form" data-preselect="{{ preselect or '' }}" class="nm-card min-w-0 scroll-mt-4 space-y-4 xl:col-span-2">
       <div>
         <span class="nm-label">{{ t('hw_config_source') }}</span>
         <div class="flex gap-4 text-sm">
@@ -77,7 +78,11 @@
     </section>
 
     <section class="min-w-0 space-y-4 xl:col-span-3">
-      <div id="hw-empty" class="nm-card p-10 text-center text-sm text-slate-400">{{ t('hw_empty') }}</div>
+      <div id="hw-empty" class="nm-card flex justify-center p-6 text-center text-sm text-slate-400 sm:p-10 dark:text-slate-500">
+        {{ guided_steps(t, [('guide_hw_1', 'M4 7h16M4 12h10M4 17h7'),
+                            ('guide_hw_2', 'M9 3h6v4H9zM5 7h14v14H5zM9 12h6M9 16h6'),
+                            ('guide_hw_3', 'M5 13l4 4L19 7')], 'hw_empty') }}
+      </div>
       <div id="hw-result" class="hidden space-y-4">
         <div id="hw-verdict" class="rounded-xl border p-4"></div>
         <!-- pass / needs action / fail + port utilization (active · prepared · unused over model capacity) -->

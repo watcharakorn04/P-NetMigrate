@@ -188,8 +188,8 @@ class TestI18n:
 
 class TestAssetVersion:
     def test_bumped(self, client):
-        assert web.ASSET_VERSION == "0.6.11"
-        assert "/static/js/settings.js?v=0.6.11" in client.get("/settings?lang=en").text
+        assert web.ASSET_VERSION == "0.6.12"
+        assert "/static/js/settings.js?v=0.6.12" in client.get("/settings?lang=en").text
 
 
 @pytest.fixture(scope="module")
@@ -218,7 +218,7 @@ class TestSettingsScriptBehaviour:
         diag = report["copied_diag"]
         assert diag.startswith("NetMigrate diagnostics\n")
         data = json.loads(diag.split("\n", 1)[1])
-        assert data["version"] == "0.6.11" and data["health"]["status"] == "ok"
+        assert data["version"] == "0.6.12" and data["health"]["status"] == "ok"
         assert data["storage_rows"]["conversions"] == 2 and data["health_latency"].endswith(" ms")
 
     def test_tier_filter(self, report):

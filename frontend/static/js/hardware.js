@@ -84,9 +84,25 @@
       var o = el("option", null, "#" + r.id + " · " + (r.hostname || r.filename || "—") + " · " + NM.dirName(r.direction));
       o.value = r.id; $("hw-conversion").appendChild(o);
     });
-    var pre = new URLSearchParams(location.search).get("conversion");
-    if (pre) $("hw-conversion").value = pre;
+    preselectConversion();
   });
+
+  // ?conversion=N (Single Conversion "Check Hardware" / Deploy pipeline): the server validates the id into
+  // data-preselect, like /deploy; the query string is the fallback. A record older than the 50 listed
+  // still gets its own option so the pipeline never lands on an empty picker.
+  function preselectConversion() {
+    var form = $("hw-form");
+    var pre = (form && form.getAttribute("data-preselect")) || new URLSearchParams(location.search).get("conversion") || "";
+    if (!/^\d+$/.test(pre)) return;
+    var sel = $("hw-conversion");
+    sel.value = pre;
+    if (sel.value !== pre) {
+      var o = el("option", null, "#" + pre);
+      o.value = pre; sel.appendChild(o); sel.value = pre;
+    }
+    document.querySelectorAll('input[name="hw-src"]').forEach(function (r) { r.checked = r.value === "history"; });
+    sel.classList.remove("hidden"); $("hw-text-wrap").classList.add("hidden");
+  }
   NM.api("/api/devices").then(function (res) {
     $("hw-sum-mapped").textContent = String(res.items.filter(function (d) { return !!d.model; }).length);
     res.items.forEach(function (d) {

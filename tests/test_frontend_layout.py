@@ -163,8 +163,8 @@ class TestAlignedComparisonView:
     """Line-by-Line (source order 1..N, one shared scrollbar) ⇄ Final Output (reordered target config)."""
 
     def test_asset_version_bumped(self, client):
-        assert web.ASSET_VERSION == "0.6.11"
-        assert "/static/js/convert.js?v=0.6.11" in client.get("/?lang=en").text
+        assert web.ASSET_VERSION == "0.6.12"
+        assert "/static/js/convert.js?v=0.6.12" in client.get("/?lang=en").text
 
     @pytest.mark.parametrize("lang,align,final", [("en", "Line-by-Line", "Final Output"),
                                                   ("th", "เทียบทีละบรรทัด", "ผลลัพธ์สุดท้าย")])

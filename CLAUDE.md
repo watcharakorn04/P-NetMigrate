@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1719 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1780 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -325,6 +325,8 @@ frontend/                   UI only (no Python): served by the backend, see fron
                             config, fonts, nm-* component classes)  header.html (top bar)
                             sidenav.html (8-module nav)  footer.html
                             convert_tabs.html (Single/Batch switcher, included by both pages)
+                            command_palette.html (Ctrl+K / Cmd+K palette + #nm-toasts region, window.showToast)
+                            guided_empty.html (guided_steps macro: 3-step empty states, Single + Hardware)
     convert_single.html  batch.html  inventory.html  deploy.html
     history.html  history_detail.html  settings.html  topology.html  hardware.html
   static/                   mounted at /static
@@ -337,7 +339,7 @@ tests/
   helpers.py
   fixtures/                 cisco_tier1.txt  cisco_tier23.txt  cisco_with_secrets.txt
                             huawei_tier1.txt huawei_tier23.txt huawei_with_secrets.txt
-  js/convert_harness.js  js/align_harness.js  js/batch_harness.js  js/inventory_harness.js  js/deploy_harness.js  js/history_harness.js  js/settings_harness.js  js/hardware_harness.js  js/topology_harness.js   Node harnesses running real page scripts (skipped without Node)
+  js/convert_harness.js  js/align_harness.js  js/batch_harness.js  js/inventory_harness.js  js/deploy_harness.js  js/history_harness.js  js/settings_harness.js  js/hardware_harness.js  js/topology_harness.js  js/shell_harness.js   Node harnesses running real page scripts (skipped without Node)
   test_secret_stripper.py  test_prescan.py  test_tier1_rules.py  test_tier2_rules.py
   test_tier3_rules.py  test_ai_hybrid.py  test_batch.py  test_deploy.py  test_history.py
   test_inventory_hardware.py  test_topology_settings.py  test_web_ui.py  test_ui_samples.py
@@ -351,6 +353,7 @@ tests/
   test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
   test_bidirectional_guardrails.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
   test_deploy_ui.py  test_history_ui.py  test_settings_ui.py  test_hardware_ui.py  test_topology_ui.py
+  test_final_ux_polish.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

@@ -1,16 +1,61 @@
-// Shared shell behaviour: theme toggle, language links, live API health badge, mobile nav.
+// Shared shell behaviour: theme toggle, language links, live API health badge, mobile nav,
+// toast notifications (window.showToast) and the Ctrl+K / Cmd+K command palette.
 (function () {
   "use strict";
   var T = window.NM_I18N || {};
 
-  // ---- Light / Dark theme (persisted in localStorage)
-  var themeBtn = document.getElementById("theme-toggle");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", function () {
-      var dark = document.documentElement.classList.toggle("dark");
-      try { localStorage.setItem("netmigrate-theme", dark ? "dark" : "light"); } catch (e) {}
-    });
+  // ---- Toast notifications (bottom-right, non-blocking). Text is always inserted with textContent.
+  var TOAST_CLS = {
+    success: "border-emerald-200 bg-white text-slate-800 dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-100",
+    info: "border-sky-200 bg-white text-slate-800 dark:border-sky-800 dark:bg-slate-900 dark:text-slate-100",
+    error: "border-rose-200 bg-white text-slate-800 dark:border-rose-800 dark:bg-slate-900 dark:text-slate-100",
+  };
+  var TOAST_ICON = { success: "✓", info: "i", error: "!" };
+  var TOAST_ICON_CLS = {
+    success: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+    info: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
+    error: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
+  };
+  var TOAST_MAX = 4;
+  function showToast(message, kind, timeout) {
+    var region = document.getElementById("nm-toasts");
+    if (!region || message === undefined || message === null || message === "") return null;
+    kind = TOAST_CLS[kind] ? kind : "info";
+    var toast = document.createElement("div");
+    toast.className = "nm-toast pointer-events-auto flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-sm shadow-lg dark:shadow-black/40 " + TOAST_CLS[kind];
+    toast.setAttribute("role", kind === "error" ? "alert" : "status");
+    toast.setAttribute("data-toast", kind);
+    var icon = document.createElement("span");
+    icon.className = "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full text-[10px] font-bold " + TOAST_ICON_CLS[kind];
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = TOAST_ICON[kind];
+    var text = document.createElement("span");
+    text.className = "min-w-0 flex-1 break-words";
+    text.textContent = String(message);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "-mr-1 rounded px-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200";
+    close.setAttribute("aria-label", T.toast_close || "Dismiss");
+    close.textContent = "×";
+    toast.appendChild(icon); toast.appendChild(text); toast.appendChild(close);
+    var gone = false;
+    function dismiss() { if (gone) return; gone = true; toast.remove(); }
+    close.addEventListener("click", dismiss);
+    region.appendChild(toast);
+    if (region.children.length > TOAST_MAX && region.children[0] !== toast) region.children[0].remove();
+    setTimeout(dismiss, timeout || 3000);
+    return toast;
   }
+  window.showToast = showToast;
+
+  // ---- Light / Dark theme (persisted in localStorage)
+  function toggleTheme() {
+    var dark = document.documentElement.classList.toggle("dark");
+    try { localStorage.setItem("netmigrate-theme", dark ? "dark" : "light"); } catch (e) {}
+    return dark;
+  }
+  var themeBtn = document.getElementById("theme-toggle");
+  if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
 
   // ---- Language links keep the current editor draft (page reloads with ?lang=)
   document.querySelectorAll("[data-lang-link]").forEach(function (a) {
@@ -18,6 +63,90 @@
       document.dispatchEvent(new CustomEvent("nm:before-lang-switch"));
     });
   });
+
+  // ---- Language switch from script (command palette): keeps the other query parameters
+  function switchLang(code) {
+    document.dispatchEvent(new CustomEvent("nm:before-lang-switch"));
+    var params = new URLSearchParams(location.search);
+    params.set("lang", code);
+    location.assign(location.pathname + "?" + params.toString() + (location.hash || ""));
+  }
+
+  // ---- Command palette (Ctrl+K / Cmd+K): jump to a module, toggle theme, switch language
+  var pal = document.getElementById("cmdk");
+  if (pal && pal.getAttribute("data-cmdk") != null) initPalette(pal);
+  function initPalette(pal) {
+    var input = document.getElementById("cmdk-input");
+    var empty = document.getElementById("cmdk-empty");
+    var items = Array.prototype.slice.call(pal.querySelectorAll("[data-cmdk-item]"));
+    var active = -1, lastFocus = null;
+    var nav = window.navigator || {};
+    if (/Mac|iPhone|iPad/.test(nav.platform || nav.userAgent || "")) {
+      document.querySelectorAll("[data-cmdk-kbd]").forEach(function (k) { k.textContent = "⌘ K"; });
+    }
+
+    function shown() { return items.filter(function (i) { return !i.classList.contains("hidden"); }); }
+    function isOpen() { return !pal.classList.contains("hidden"); }
+    function setActive(idx) {
+      var v = shown();
+      active = v.length ? (idx + v.length) % v.length : -1;
+      items.forEach(function (i) { i.setAttribute("aria-selected", v[active] === i ? "true" : "false"); });
+      if (active < 0) { input.setAttribute("aria-activedescendant", ""); return; }
+      input.setAttribute("aria-activedescendant", v[active].id);
+      if (v[active].scrollIntoView) v[active].scrollIntoView({ block: "nearest" });
+    }
+    function filter() {
+      var terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      items.forEach(function (i) {
+        var hay = (i.getAttribute("data-cmdk-text") || "").toLowerCase();
+        i.classList.toggle("hidden", !terms.every(function (t) { return hay.indexOf(t) !== -1; }));
+      });
+      empty.classList.toggle("hidden", shown().length > 0);
+      setActive(0);
+    }
+    function open() {
+      lastFocus = document.activeElement;
+      setNav(false);
+      pal.classList.remove("hidden");
+      input.value = "";
+      filter();
+      input.focus();
+    }
+    function close(restore) {
+      pal.classList.add("hidden");
+      if (restore !== false && lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    function run(item) {
+      if (!item) return;
+      var href = item.getAttribute("data-cmdk-href"), action = item.getAttribute("data-cmdk-action");
+      close(!href && action !== "lang");
+      if (href) location.assign(href);
+      else if (action === "theme") showToast(toggleTheme() ? T.toast_theme_dark : T.toast_theme_light, "success");
+      else if (action === "lang") switchLang(item.getAttribute("data-cmdk-lang"));
+    }
+
+    input.addEventListener("input", filter);
+    items.forEach(function (i) {
+      i.addEventListener("click", function () { run(i); });
+      i.addEventListener("mousemove", function () { var idx = shown().indexOf(i); if (idx !== active) setActive(idx); });
+    });
+    var backdropEl = pal.querySelector("[data-cmdk-backdrop]");
+    if (backdropEl) backdropEl.addEventListener("click", function () { close(); });
+    document.querySelectorAll("[data-cmdk-open]").forEach(function (b) { b.addEventListener("click", open); });
+    document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        if (isOpen()) close(); else open();
+        return;
+      }
+      if (!isOpen()) return;
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); setActive(active + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active - 1); }
+      else if (e.key === "Enter") { e.preventDefault(); run(shown()[active]); }
+      else if (e.key === "Tab") { e.preventDefault(); input.focus(); }   // keep focus inside the dialog
+    });
+  }
 
   // ---- Mobile navigation drawer
   var nav = document.getElementById("sidenav");
@@ -97,7 +226,7 @@ window.NM = (function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
   }
   function copy(text, btn) {
-    var done = function () { if (!btn) return; var old = btn.textContent; btn.textContent = T.copied; setTimeout(function () { btn.textContent = old; }, 1500); };
+    var done = function () { if (window.showToast) window.showToast(T.toast_copied, "success"); if (!btn) return; var old = btn.textContent; btn.textContent = T.copied; setTimeout(function () { btn.textContent = old; }, 1500); };
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(done);
     var ta = el("textarea", "fixed -left-[9999px]"); ta.value = text; document.body.appendChild(ta); ta.select();
     try { document.execCommand("copy"); done(); } finally { ta.remove(); }

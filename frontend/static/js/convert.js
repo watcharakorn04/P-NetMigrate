@@ -423,7 +423,7 @@
       if (!fd) return;
       fd.append("mode", selectedMode());
       var snapshot = { direction: direction.value, text: sourceText() };
-      post("/api/convert", fd).then(function (r) { lastRequest = snapshot; renderResult(r); renderHistoryLink(r); }).catch(function () {});
+      post("/api/convert", fd).then(function (r) { lastRequest = snapshot; renderResult(r); renderHistoryLink(r); renderPipeline(r); }).catch(function () {});
     });
   });
 
@@ -798,7 +798,10 @@
   $("copy-btn").addEventListener("click", function () {
     if (!lastResult) return;
     var btn = $("copy-btn");
-    var done = function () { btn.textContent = T.copied; setTimeout(function () { btn.textContent = T.copy; }, 1500); };
+    var done = function () {
+      btn.textContent = T.copied; setTimeout(function () { btn.textContent = T.copy; }, 1500);
+      if (window.showToast) window.showToast(T.toast_copied, "success");
+    };
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(lastResult.text).then(done);
     } else {
@@ -830,6 +833,23 @@
     if (r.history_id) { a.href = "/history/" + r.history_id; a.classList.remove("hidden"); }
     else a.classList.add("hidden");
   }
+
+  // One-click pipeline: Check Hardware / Deploy open the next module with this saved conversion pre-selected.
+  var PIPELINE = { "pipeline-hardware": "/hardware?conversion=", "pipeline-deploy": "/deploy?conversion=" };
+  function renderPipeline(r) {
+    var id = r && r.history_id ? String(r.history_id) : "";
+    Object.keys(PIPELINE).forEach(function (key) {
+      var a = $(key);
+      if (!a) return;
+      if (id) a.href = PIPELINE[key] + encodeURIComponent(id);
+      a.classList.toggle("hidden", !id);
+      a.classList.toggle("inline-flex", !!id);
+    });
+  }
+  Object.keys(PIPELINE).forEach(function (key) {
+    var a = $(key);
+    if (a) a.addEventListener("click", function () { if (window.showToast) window.showToast(T.pipeline_opening, "info"); });
+  });
 
   restoreDraft();
   updateCount();
