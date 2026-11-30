@@ -12,20 +12,20 @@
 
 from __future__ import annotations
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.huawei_vrp import (
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.huawei_vrp import (
     WHY_MEMBER_L2,
     WHY_OSPF_RID_DUPLICATE,
     dedupe_ospf_router_id,
     guard_eth_trunk_members,
     order_undo_portswitch,
 )
-from app.core.rules.base import LineKind, auto_ai_eligible
-from app.core.rules.tier1_interface import REASON_MEMBER_L2_ON_TRUNK, REASON_MEMBER_L2_REDUNDANT
-from app.core.rules.tier1_system import REASON_IP_ROUTING
-from app.core.rules.tier3_bgp_acl import REASON_ACL_PARTIAL
-from app.services.deploy_service import build_plan
+from backend.core.rules.base import LineKind, auto_ai_eligible
+from backend.core.rules.tier1_interface import REASON_MEMBER_L2_ON_TRUNK, REASON_MEMBER_L2_REDUNDANT
+from backend.core.rules.tier1_system import REASON_IP_ROUTING
+from backend.core.rules.tier3_bgp_acl import REASON_ACL_PARTIAL
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block, c2h, cmd, commands, h2c, has_cmd
 
 HYBRID, AI_ONLY = ConversionMode.HYBRID, ConversionMode.AI_ONLY
@@ -190,7 +190,7 @@ class TestAclBlockSkip:
         assert all(not auto_ai_eligible(r) for r in _reasons(result).values())
 
     def test_user_can_still_send_the_acl_manually(self):
-        from app.core.engine import convert_selected
+        from backend.core.engine import convert_selected
 
         rec = Recorder(["acl name EDGE-IN advance"])
         convert_selected(self.NAMED, C, H, [2, 3, 4, 5], rec)
@@ -349,7 +349,7 @@ class TestEthTrunkMemberL2:
         assert not out[1].is_comment
 
     def test_line_status_kinds(self):
-        from app.core.engine import sanitize_and_parse
+        from backend.core.engine import sanitize_and_parse
 
         _, parsed = sanitize_and_parse(self.SRC, C, H)
         assert parsed.line_status[5].kind is LineKind.NOT_NEEDED
@@ -360,7 +360,7 @@ class TestEthTrunkMemberL2:
 
 
 def test_ai_prompt_states_new_huawei_constraints():
-    from app.services.ai_translator import _system_prompt
+    from backend.services.ai_translator import _system_prompt
 
     prompt = _system_prompt(C, H)
     assert "' undo portswitch', and it MUST be the FIRST command" in prompt

@@ -1,4 +1,4 @@
-// Runs the real app/static/js/convert.js against a minimal stub DOM.
+// Runs the real frontend/static/js/convert.js against a minimal stub DOM.
 // usage: node convert_harness.js <convert.js> <prescan|convert> <wait|race>
 //   wait — click the sample button, let it load, then click the action
 //   race — click the action immediately, while the sample fetch is still in flight

@@ -14,9 +14,9 @@ from typing import Optional
 
 import pytest
 
-from app.core.engine import convert
-from app.core.ir import AclIR, Provenance, SyntaxCategory
-from app.core.parsers import parse_config
+from backend.core.engine import convert
+from backend.core.ir import AclIR, Provenance, SyntaxCategory
+from backend.core.parsers import parse_config
 from tests.helpers import C, H, block, block_result, c2h, cmd, commands, comments_with, h2c, has_cmd
 
 S, T = SyntaxCategory.STRUCTURAL, SyntaxCategory.TRANSFORM

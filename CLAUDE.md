@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1471 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **1489 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -18,18 +18,18 @@ Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No oth
 | 4 | AI/Hybrid translation engine, bilingual TH/EN web UI |
 | 5 | All 8 modules from proposal §2.3.1 |
 
-All 8 modules are implemented. Every page has a bilingual **TH/EN** UI (`app/i18n.py`,
-`app/i18n_pages.py`) and **Light/Dark** themes (Tailwind `darkMode: "class"`, saved in
-`localStorage["netmigrate-theme"]` and applied before first paint in `base.html`).
+All 8 modules are implemented. Every page has a bilingual **TH/EN** UI (`backend/i18n.py`,
+`backend/i18n_pages.py`) and **Light/Dark** themes (Tailwind `darkMode: "class"`, saved in
+`localStorage["netmigrate-theme"]` and applied before first paint in `frontend/templates/partials/theme_init.html`).
 
 **Stack** (Python 3.11+, see [requirements.txt](requirements.txt)):
 
 | Concern | Library |
 |---|---|
 | Web framework | FastAPI + Uvicorn, Jinja2 templates, `python-multipart` |
-| UI | Tailwind CSS (CDN), vanilla JS per page in `app/static/js/` |
-| Persistence | SQLite, one file, stdlib `sqlite3` via `app/db.py` (tables created on demand) |
-| Settings | `pydantic-settings` + `python-dotenv` (`app/config.py`) |
+| UI | Tailwind CSS (CDN), vanilla JS per page in `frontend/static/js/` |
+| Persistence | SQLite, one file, stdlib `sqlite3` via `backend/db.py` (tables created on demand) |
+| Settings | `pydantic-settings` + `python-dotenv` (`backend/config.py`) |
 | LLM client | `httpx`, talking to any **OpenAI-compatible** Chat Completions endpoint |
 | SSH deploy | `netmiko` |
 | Tests | `pytest` (+ optional Node harness in `tests/js/`) |
@@ -43,11 +43,11 @@ raw text ─► strip_secrets ─► Parser (per vendor) ─► IR (vendor-agnos
                                    └─► (hybrid / ai_only / user-selected) sanitized lines ─► AI ─► "มาจาก AI ต้องตรวจสอบก่อนใช้"
 ```
 
-- `app/core/engine.py` is the pipeline entrypoint (`convert`, `convert_selected`).
-- `app/core/parsers/` has one parser per vendor. Parsers never emit target syntax.
-- `app/core/ir.py` is the Intermediate Representation: it represents config *intent*, not text.
-- `app/core/renderers/` has one renderer per vendor. Renderers never read source text.
-- `app/core/rules/` holds the conversion rules. Each rule reports whether it converted its block
+- `backend/core/engine.py` is the pipeline entrypoint (`convert`, `convert_selected`).
+- `backend/core/parsers/` has one parser per vendor. Parsers never emit target syntax.
+- `backend/core/ir.py` is the Intermediate Representation: it represents config *intent*, not text.
+- `backend/core/renderers/` has one renderer per vendor. Renderers never read source text.
+- `backend/core/rules/` holds the conversion rules. Each rule reports whether it converted its block
   **completely** (`complete: bool`) so the mode engine knows whether to fall back.
 - Every syntax difference is classified **D** (Direct: 1:1 word/line), **T** (Transform:
   1 line → 1 line, argument format changes, e.g. `10,20,30-35` ⇄ `10 20 30 to 35`) or
@@ -64,9 +64,9 @@ raw text ─► strip_secrets ─► Parser (per vendor) ─► IR (vendor-agnos
 
 ## 3. Pre-scan + 3 conversion modes
 
-- **Pre-scan** (`app/core/prescan.py`, `POST /api/prescan`) always runs first and converts nothing.
+- **Pre-scan** (`backend/core/prescan.py`, `POST /api/prescan`) always runs first and converts nothing.
   It reports the rule-coverage % for the file and lists the line numbers the rules do not support,
-  so the user can choose a mode. `app/services/mode_selector.py` resolves the effective mode.
+  so the user can choose a mode. `backend/services/mode_selector.py` resolves the effective mode.
 - `hybrid` (**default**): rules first. AI is called **only** when (a) no rule matches the block,
   (b) a rule matched but reported incomplete, or (c) the block header matches the configured
   complex-command list (`AI_COMPLEX_COMMANDS`; there the AI output replaces the rule output).
@@ -119,7 +119,7 @@ raw text ─► strip_secrets ─► Parser (per vendor) ─► IR (vendor-agnos
 
 ## 4. Per-line provenance labels (exact Thai strings, do not paraphrase)
 
-Every output line carries exactly one label, in every mode (`app/core/ir.py::Provenance`):
+Every output line carries exactly one label, in every mode (`backend/core/ir.py::Provenance`):
 
 | Enum (`Provenance`) | Exact string | Deployable |
 |---|---|---|
@@ -159,7 +159,7 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    credentials.
 2. **Strip before AI.** Credentials, usernames, keys and community strings (incl. VRRP/HSRP keys: Huawei `vrrp vrid <g>
    authentication-mode …`, Cisco `vrrp|standby <g> authentication …`) are removed by
-   *deterministic rules* (`app/core/secret_stripper.py::strip_secrets`) **before** any request to an
+   *deterministic rules* (`backend/core/secret_stripper.py::strip_secrets`) **before** any request to an
    external AI API is assembled. This applies in `hybrid`, `ai_only`, user-selected sends from
    `rule_only`, and topology descriptions. `ai_translator.py` re-applies the filter (defence in
    depth). **Output sanitization:** every AI answer line is checked with `contains_secret()` and
@@ -198,7 +198,7 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
 3. **Never output secrets.** Passwords, hashes and keys never appear in converted files, neither as
    commands nor **inside `!` or `#` comments**. Emit a manual-configuration advisory instead, telling
    the admin to reconfigure on the target device.
-4. **Strip before deploy** (`app/services/deploy_service.py::build_plan`):
+4. **Strip before deploy** (`backend/services/deploy_service.py::build_plan`):
    - Push **only** `RULE` (`"มาจากกฎ"`) and `SYSTEM` (`"ระบบสร้างขึ้นเอง"`) command lines.
    - Always strip comment lines, `UNCONVERTED`, `AI`/`AI_REVIEW`, and `NOT_NEEDED` lines.
    - Mode entry/exit and save lines (`TERMINATORS`: `configure terminal`, `system-view`, `end`,
@@ -211,7 +211,7 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
      inventory that the user confirms is a self-built **EVE-NG** lab node.
    - Target SSH credentials stay **in memory only**. They are handed to the worker thread, never
      logged, never written to SQLite, and cleared (`params.clear()`) once the session opens.
-5. **Batch `.zip` safety** (`app/services/batch_service.py`):
+5. **Batch `.zip` safety** (`backend/services/batch_service.py`):
    - Archives are read entirely **in memory** and never extracted to disk.
    - **Zip Slip:** absolute paths, drive letters, `..` components and backslash tricks are
      rejected, and output names are reduced to a safe basename.
@@ -270,7 +270,7 @@ payload) must always pass. Do not weaken or skip them.
 
 ## 7. The 8 modules & route map (proposal §2.3.1)
 
-| # | Module | Pages | API | Code |
+| # | Module | Pages | API | Code (under `backend/`) |
 |---|---|---|---|---|
 | 1 | Single CLI / File Conversion | `GET /` | `GET /api/health`, `POST /api/prescan`, `POST /api/convert`, `POST /api/convert/selected` | `main.py`, `core/engine.py`, `core/prescan.py` |
 | 2 | Batch File Conversion | `GET /batch` | `POST /api/batch/convert`, `GET /api/batch/{batch_id}`, `GET /api/batch/{batch_id}/download` (zip + `migration_report.txt/.json`) | `routes/batch.py`, `services/batch_service.py` |
@@ -287,12 +287,12 @@ payload) must always pass. Do not weaken or skip them.
 691114-ทก1.md               approved proposal (single source of truth)
 CLAUDE.md  README.md
 requirements.txt  pytest.ini  .env.example  .gitignore
-app/
+backend/                    Python package (server, rules, services); run as `backend.main:app`
   main.py                   FastAPI app: module 1 routes + includes routers below
   config.py                 Settings (pydantic-settings, .env)
   db.py                     stdlib sqlite3; tables conversions, devices, deployments, batch_skipped
   deps.py                   get_db / get_translator dependencies
-  web.py                    Jinja2 env, nav, lang helpers, ASSET_VERSION
+  web.py                    Jinja2 env, FRONTEND_DIR/TEMPLATES_DIR/STATIC_DIR, nav, lang helpers, ASSET_VERSION
   i18n.py  i18n_pages.py    TH/EN strings (every UI key must have both languages)
   routes/
     batch.py  deploy.py  hardware.py  history.py  inventory.py  settings_page.py  topology.py
@@ -318,10 +318,15 @@ app/
     deploy_service.py       deploy plan filter, simulation & Netmiko jobs, SSE logs
     history_service.py      sanitized audit history + dashboard stats
     inventory_service.py    device registry CRUD
-  templates/
-    base.html  convert_single.html  batch.html  inventory.html  deploy.html
+frontend/                   UI only (no Python): served by the backend, see frontend/README.md
+  templates/                Jinja2 pages (rendered by backend/web.py::render_page)
+    base.html               page shell: <head>, body, blocks title/content/scripts + partial includes
+    partials/               theme_init.html (theme before first paint)  styles.html (Tailwind CDN,
+                            config, fonts, nm-* component classes)  header.html (top bar)
+                            sidenav.html (8-module nav)  footer.html
+    convert_single.html  batch.html  inventory.html  deploy.html
     history.html  history_detail.html  settings.html  topology.html  hardware.html
-  static/
+  static/                   mounted at /static
     js/       app.js  convert.js  batch.js  inventory.js  deploy.js
               history.js  history_detail.js  topology.js  hardware.js
     samples/  cisco_sample.txt  huawei_sample.txt
@@ -342,10 +347,14 @@ tests/
   test_cisco_target_refinements.py  test_huawei_cisco_medium_refinements.py
   test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
   test_cisco_target_postprocessing.py  test_snmpv3_polish.py  test_huawei_aaa_view.py
-  test_bidirectional_guardrails.py
+  test_bidirectional_guardrails.py  test_frontend_layout.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.
+Partials are included at column 0 (`{% include "partials/x.html" %}`) because each partial keeps its
+own indentation; keep it that way so the rendered HTML stays unchanged. UI text lives in
+`backend/i18n.py` / `backend/i18n_pages.py` (the backend also translates warnings with it), not in
+`frontend/`.
 
 ## 9. Environment configuration (`.env`, see `.env.example`)
 
@@ -379,7 +388,7 @@ Never commit `.env` or real device configs containing secrets.
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 copy .env.example .env                                   # then fill in LLM_* if AI is wanted
-.venv\Scripts\python -m uvicorn app.main:app --reload    # http://127.0.0.1:8000
+.venv\Scripts\python -m uvicorn backend.main:app --reload    # http://127.0.0.1:8000
 .venv\Scripts\python -m pytest -v                        # must be all green before "done"
 ```
 

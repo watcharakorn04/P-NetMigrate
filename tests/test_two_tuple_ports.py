@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.core.renderers.common import WARN_TWO_TUPLE_PORTS
-from app.i18n import translate_message
+from backend.core.renderers.common import WARN_TWO_TUPLE_PORTS
+from backend.i18n import translate_message
 from tests.helpers import c2h, h2c
 
 TWO_TUPLE_MANY = """\

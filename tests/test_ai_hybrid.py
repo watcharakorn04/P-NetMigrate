@@ -13,8 +13,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.config import Settings
-from app.core.engine import (
+from backend.config import Settings
+from backend.core.engine import (
     NOTICE_AI_FAILED,
     NOTICE_AI_REVIEW,
     NOTICE_AI_UNAVAILABLE,
@@ -23,8 +23,8 @@ from app.core.engine import (
     convert,
     convert_selected,
 )
-from app.core.ir import ConversionMode, Provenance, Vendor
-from app.services.ai_translator import AIError, AIItem, AITranslator
+from backend.core.ir import ConversionMode, Provenance, Vendor
+from backend.services.ai_translator import AIError, AIItem, AITranslator
 
 FIXTURES = Path(__file__).parent / "fixtures"
 C, H = Vendor.CISCO_IOS_XE, Vendor.HUAWEI_VRP

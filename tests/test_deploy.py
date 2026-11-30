@@ -12,14 +12,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, Vendor
-from app.core.prescan import prescan_config
-from app.deps import get_translator
-from app.main import app
-from app.services import deploy_service as deploy
-from app.services import history_service as history
+from backend.config import Settings, get_settings
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, Vendor
+from backend.core.prescan import prescan_config
+from backend.deps import get_translator
+from backend.main import app
+from backend.services import deploy_service as deploy
+from backend.services import history_service as history
 from tests.test_ai_hybrid import FakeLLM, echo_items
 
 FIXTURES = Path(__file__).parent / "fixtures"

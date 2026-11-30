@@ -18,18 +18,18 @@ import re
 
 import pytest
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance
-from app.core.renderers.common import (
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance
+from backend.core.renderers.common import (
     WARN_CISCO_ACCESS_MODE_ADDED,
     WARN_PORT_CHANNEL_MEMBER_L2,
     WARN_STP_ROOT_PVST_VLANS,
 )
-from app.core.rules.tier1_vlan import REASON_HYBRID, REASON_VOICE_HYBRID_ABSORBED
-from app.core.rules.tier2_services import REASON_STP_ROOT_CONFLICT, REASON_STP_ROOT_NO_VLANS
-from app.i18n import translate_message
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.rules.tier1_vlan import REASON_HYBRID, REASON_VOICE_HYBRID_ABSORBED
+from backend.core.rules.tier2_services import REASON_STP_ROOT_CONFLICT, REASON_STP_ROOT_NO_VLANS
+from backend.i18n import translate_message
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block, cmd, commands, comments_with, has_cmd, h2c
 
 AI_ONLY, HYBRID = ConversionMode.AI_ONLY, ConversionMode.HYBRID

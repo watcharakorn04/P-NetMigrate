@@ -16,10 +16,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.engine import convert
-from app.core.ir import ConversionMode, Provenance, RenderedLine
-from app.core.renderers.cisco_iosxe import guard_vlan_ip_verify_source, normalize_huawei_leaks, order_global_stp
-from app.core.renderers.common import (
+from backend.core.engine import convert
+from backend.core.ir import ConversionMode, Provenance, RenderedLine
+from backend.core.renderers.cisco_iosxe import guard_vlan_ip_verify_source, normalize_huawei_leaks, order_global_stp
+from backend.core.renderers.common import (
     ADVISORY_SNMPV3_USER,
     WARN_CISCO_EMPTY_POLICY_MAP,
     WARN_CISCO_PORTFAST_SYNTAX,
@@ -27,9 +27,9 @@ from app.core.renderers.common import (
     WARN_DAI_TRUST_DERIVED,
     WARN_SNMPV3_USER_MANUAL,
 )
-from app.core.secret_stripper import contains_secret, strip_secrets
-from app.services.ai_translator import _system_prompt
-from app.services.deploy_service import build_plan
+from backend.core.secret_stripper import contains_secret, strip_secrets
+from backend.services.ai_translator import _system_prompt
+from backend.services.deploy_service import build_plan
 from tests.helpers import C, H, block, c2h, cmd, comments_with, commands, has_cmd, h2c
 
 AI_ONLY, HYBRID = ConversionMode.AI_ONLY, ConversionMode.HYBRID

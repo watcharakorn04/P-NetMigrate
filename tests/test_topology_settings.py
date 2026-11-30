@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.advisory import advise, advise_sections
-from app.core.ir import Vendor
-from app.core.secret_stripper import contains_secret
-from app.core.topology import TopologyInput, analyze
-from app.deps import get_translator
-from app.main import app
-from app.routes.settings_page import COVERAGE_GROUPS, coverage_matrix, mask_key
+from backend.config import Settings, get_settings
+from backend.core.advisory import advise, advise_sections
+from backend.core.ir import Vendor
+from backend.core.secret_stripper import contains_secret
+from backend.core.topology import TopologyInput, analyze
+from backend.deps import get_translator
+from backend.main import app
+from backend.routes.settings_page import COVERAGE_GROUPS, coverage_matrix, mask_key
 from tests.test_ai_hybrid import API_KEY, CISCO_SECRETS, FakeLLM
 
 FIXTURES = Path(__file__).parent / "fixtures"

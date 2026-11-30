@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.hardware import CATALOG, Verdict, check_compatibility, classify_ports
-from app.core.ir import Vendor
-from app.deps import get_translator
-from app.main import app
+from backend.config import Settings, get_settings
+from backend.core.hardware import CATALOG, Verdict, check_compatibility, classify_ports
+from backend.core.ir import Vendor
+from backend.deps import get_translator
+from backend.main import app
 
 C, H = Vendor.CISCO_IOS_XE, Vendor.HUAWEI_VRP
 

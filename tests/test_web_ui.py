@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
-from app.core.ir import Provenance
-from app.i18n import PROVENANCE_EN, UI, provenance_label, translate_message, ui_dict
-from app.main import app, get_translator
+from backend.config import Settings, get_settings
+from backend.core.ir import Provenance
+from backend.i18n import PROVENANCE_EN, UI, provenance_label, translate_message, ui_dict
+from backend.main import app, get_translator
 from tests.test_ai_hybrid import API_KEY, CISCO_SECRETS, MIXED, FakeLLM, echo_items
 
 FIXTURES = Path(__file__).parent / "fixtures"
-SAMPLES = Path(__file__).parent.parent / "app" / "static" / "samples"
+SAMPLES = Path(__file__).parent.parent / "frontend" / "static" / "samples"
 
 
 @pytest.fixture
@@ -57,8 +57,8 @@ class TestI18n:
 
     @pytest.mark.parametrize("fixture", sorted(p.name for p in FIXTURES.glob("*.txt")) + ["cisco_sample.txt", "huawei_sample.txt"])
     def test_every_engine_message_has_an_english_rendering(self, fixture):
-        from app.core.engine import convert
-        from app.core.ir import Vendor
+        from backend.core.engine import convert
+        from backend.core.ir import Vendor
 
         path = FIXTURES / fixture if (FIXTURES / fixture).exists() else SAMPLES / fixture
         source = Vendor.HUAWEI_VRP if "huawei" in fixture else Vendor.CISCO_IOS_XE
