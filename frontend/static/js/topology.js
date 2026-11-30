@@ -152,7 +152,7 @@
   $("topo-ai").addEventListener("click", function () {
     if (!result) return;
     $("topo-ai").disabled = true;
-    NM.api("/api/topology/describe", { method: "POST", json: { summary: result.summary, lang: window.NM_LANG || "th" } })
+    NM.api("/api/topology/describe", { method: "POST", json: { summary: result.summary, lang: window.NM_LANG || "en" } })
       .then(function (r) {
         $("topo-ai-out").classList.remove("hidden");
         $("topo-ai-text").textContent = r.text || (r.available ? T.topo_ai_failed : T.topo_ai_off);

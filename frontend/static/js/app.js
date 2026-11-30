@@ -43,7 +43,7 @@
   }
   function poll() {
     if (!dot) return;
-    fetch("/api/health?lang=" + encodeURIComponent(window.NM_LANG || "th"), { cache: "no-store" })
+    fetch("/api/health?lang=" + encodeURIComponent(window.NM_LANG || "en"), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (h) {
         paint(h.ai_available ? "ok" : "rule", h.message + (h.llm_model ? " (" + h.llm_model + ")" : ""));

@@ -123,7 +123,7 @@
     fd.append("files", item.file, item.file.name);
     fd.append("direction", item.direction === "default" ? $("batch-direction").value : item.direction);
     fd.append("mode", $("batch-mode").value);
-    fd.append("lang", window.NM_LANG || "th");
+    fd.append("lang", window.NM_LANG || "en");
     if (batchId) fd.append("batch_id", batchId);
     NM.api("/api/batch/convert", { method: "POST", body: fd })
       .then(function (res) {

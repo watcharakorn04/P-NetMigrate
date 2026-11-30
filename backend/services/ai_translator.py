@@ -832,7 +832,7 @@ class AITranslator:
             raise self._fail("AI answer is empty", REASON_BAD_ANSWER)
         return result
 
-    def describe_topology(self, summary: dict, lang: str = "th") -> str:
+    def describe_topology(self, summary: dict, lang: str = "en") -> str:
         """Module 7.2: device roles, unresolved links and a readable explanation.
 
         `summary` is derived from the IR (never raw text), so it holds no credentials; every

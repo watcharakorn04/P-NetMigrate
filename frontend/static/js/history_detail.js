@@ -82,8 +82,8 @@
     });
   }
 
-  NM.api("/api/history/" + id + "?lang=" + (window.NM_LANG || "th")).then(function (r) { record = r; renderMeta(r); });
-  NM.api("/api/history/" + id + "/diff?lang=" + (window.NM_LANG || "th")).then(function (d) { aligned = d.rows; renderAligned(); });
+  NM.api("/api/history/" + id + "?lang=" + (window.NM_LANG || "en")).then(function (r) { record = r; renderMeta(r); });
+  NM.api("/api/history/" + id + "/diff?lang=" + (window.NM_LANG || "en")).then(function (d) { aligned = d.rows; renderAligned(); });
   $("dt-only-changed").addEventListener("change", renderAligned);
   $("dt-copy").addEventListener("click", function () { if (record) NM.copy(record.output_text, $("dt-copy")); });
   $("dt-delete").addEventListener("click", function () {

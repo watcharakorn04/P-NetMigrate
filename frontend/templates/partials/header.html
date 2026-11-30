@@ -22,9 +22,9 @@
           <span id="health-text">{{ t('health_checking') }}</span>
         </a>
 
-        <!-- TH / EN toggle -->
+        <!-- EN / TH toggle -->
         <div class="inline-flex overflow-hidden rounded-md border border-slate-200 text-xs font-semibold dark:border-slate-700" role="group" aria-label="{{ t('lang_toggle') }}">
-          {% for code in ['th', 'en'] %}
+          {% for code in ['en', 'th'] %}
           <a href="?lang={{ code }}" data-lang-link="{{ code }}"
              class="px-2.5 py-1.5 {{ 'bg-teal-600 text-white' if lang == code else 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800' }}"
              {% if lang == code %}aria-current="true"{% endif %}>{{ code|upper }}</a>

@@ -53,7 +53,8 @@ class TestI18n:
         for key, entry in UI.items():
             assert set(entry) == {"th", "en"} and all(entry.values()), key
         assert ui_dict("en")["prov_AI"] == "AI-generated (Review Required)"
-        assert ui_dict("xx")["prov_AI"] == "มาจาก AI ต้องตรวจสอบก่อนใช้"  # unknown -> Thai default
+        assert ui_dict("th")["prov_AI"] == "มาจาก AI ต้องตรวจสอบก่อนใช้"
+        assert ui_dict("xx")["prov_AI"] == "AI-generated (Review Required)"  # unknown -> English default
 
     @pytest.mark.parametrize("fixture", sorted(p.name for p in FIXTURES.glob("*.txt")) + ["cisco_sample.txt", "huawei_sample.txt"])
     def test_every_engine_message_has_an_english_rendering(self, fixture):
@@ -104,9 +105,25 @@ class TestPages:
         client.get("/?lang=th")
         assert "แปลงคำสั่งแบบไฟล์เดี่ยว" in client.get("/").text
 
-    def test_unknown_language_defaults_to_thai(self, client):
+    def test_unknown_language_defaults_to_english(self, client):
         no_key()
-        assert '<html lang="th">' in client.get("/?lang=fr").text
+        assert '<html lang="en">' in client.get("/?lang=fr").text
+
+    def test_no_language_preference_defaults_to_english(self, client):
+        no_key()
+        client.cookies.clear()
+        html = client.get("/").text
+        assert '<html lang="en">' in html
+        assert html.index('data-lang-link="en"') < html.index('data-lang-link="th"')  # EN first, TH second
+
+    def test_thai_still_selectable_by_query_and_cookie(self, client):
+        no_key()
+        client.cookies.clear()
+        assert '<html lang="th">' in client.get("/?lang=th").text
+        assert '<html lang="th">' in client.get("/").text  # remembered via the lang cookie
+        client.cookies.clear()
+        client.cookies.set("lang", "th")
+        assert '<html lang="th">' in client.get("/").text
 
     def test_navigation_lists_all_eight_modules(self, client):
         no_key()
@@ -168,7 +185,7 @@ class TestHealthLanguage:
 class TestPrescanApi:
     def test_text(self, client):
         no_key()
-        body = client.post("/api/prescan", data={"direction": "c2h", "config": MIXED}).json()
+        body = client.post("/api/prescan", data={"direction": "c2h", "config": MIXED, "lang": "th"}).json()
         assert body["total_lines"] == 8
         assert body["unsupported_lines"] == 5
         assert body["coverage_percent"] == 37.5
@@ -204,7 +221,7 @@ class TestPrescanApi:
 class TestConvertApi:
     def test_rule_only_text(self, client):
         no_key()
-        body = client.post("/api/convert", data={"direction": "c2h", "mode": "rule_only", "config": MIXED}).json()
+        body = client.post("/api/convert", data={"direction": "c2h", "mode": "rule_only", "config": MIXED, "lang": "th"}).json()
         assert body["effective_mode"] == "rule_only"
         sysname = next(l for l in body["lines"] if l["text"] == "sysname R1")
         assert sysname["provenance"] == "RULE" and sysname["label"] == "มาจากกฎ"

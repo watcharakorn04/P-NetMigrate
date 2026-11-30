@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var T = window.NM_I18N || {};
-  var LANG = window.NM_LANG || "th";
+  var LANG = window.NM_LANG || "en";
   var $ = function (id) { return document.getElementById(id); };
 
   var editor = $("editor"), direction = $("direction"), fileInput = $("file-input");

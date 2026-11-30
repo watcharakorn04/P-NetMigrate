@@ -24,8 +24,8 @@ from backend.core.rules import tier2_services as T2
 from backend.core.rules import tier3_bgp_acl as T3
 from backend.i18n_pages import MESSAGES_EN, UI_PAGES
 
-LANGS = ("th", "en")
-DEFAULT_LANG = "th"
+LANGS = ("en", "th")
+DEFAULT_LANG = "en"
 
 
 def normalize_lang(value: Optional[str]) -> str:
