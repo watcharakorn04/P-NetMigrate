@@ -28,17 +28,26 @@ function node(tag, id) {
 const nodes = {};
 const byId = (id) => (nodes[id] = nodes[id] || node("div", id));
 // the safe diagnostics blob exactly as settings.html renders it
-byId("set-diag-data").textContent = JSON.stringify({ version: "0.6.15", llm_api_key_configured: true, llm_model: "gpt-4o-mini",
+byId("set-diag-data").textContent = JSON.stringify({ version: "0.6.16", llm_api_key_configured: true, llm_model: "gpt-4o-mini",
   rule_coverage_percent: 100, storage_rows: { conversions: 2, devices: 1, deployments: 0 } });
 ["set-health-refresh", "set-health-copy", "set-diag-copy"].forEach((id) => { byId(id).textContent = id; });
 
 const pills = ["all", "1", "2", "3"].map((t) => { const b = node("button"); b.setAttribute("data-tier-filter", t); b.setAttribute("aria-pressed", t === "all" ? "true" : "false"); return b; });
+const SEARCH = { cov_system: "system hostname", cov_ospf: "ospfv2 multi-process nssa", cov_rip: "rip v2 authentication",
+  cov_bgp: "bgp peer group", cov_acl: "acl l2 acl time range" };
 const rows = [[1, "cov_system"], [1, "cov_ospf"], [2, "cov_rip"], [3, "cov_bgp"], [3, "cov_acl"]].map(([tier, key]) => {
-  const tr = node("tr"); tr.setAttribute("data-tier", String(tier)); tr.setAttribute("data-coverage-row", key); return tr;
+  const tr = node("tr"); tr.setAttribute("data-tier", String(tier)); tr.setAttribute("data-coverage-row", key);
+  tr.setAttribute("data-search", SEARCH[key] + " " + key + " tier " + tier); return tr;   // as settings.html renders it
 });
+// v0.6.16: the coverage export blob and the labelled Light / Dark buttons
+byId("set-coverage-data").textContent = JSON.stringify({ version: "0.6.16", lang: "en", overall_percent: 100,
+  rows: [{ tier: 1, key: "cov_system", group: "System", c2h_percent: 100, h2c_percent: 100, not_supported: "" }] });
+byId("set-coverage-empty").classList.add("hidden");
+const themeBtns = ["light", "dark"].map((m) => { const b = node("button"); b.setAttribute("data-theme-set", m); b.setAttribute("aria-pressed", "false"); return b; });
+const root = node("html");
 
 global.window = { NM_LANG: "en", isSecureContext: true,
-  NM_I18N: { set_sum_ai_ready: "AI Ready", set_sum_ai_offline: "Offline", none: "None", copied: "Copied",
+  NM_I18N: { set_cov_exported: "EXPORTED", set_sum_ai_ready: "AI Ready", set_sum_ai_offline: "Offline", none: "None", copied: "Copied",
     health_ai_ready: "AI ready", health_rule_only: "No API key", health_offline: "Server unreachable" } };
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
@@ -46,7 +55,9 @@ global.performance = { now: (() => { let t = 0; return () => (t += 12); })() };
 const clipboard = [];
 Object.defineProperty(global, "navigator", { value: { userAgent: "harness", clipboard: { writeText: (s) => { clipboard.push(s); return Promise.resolve(); } } }, configurable: true });
 global.document = { getElementById: byId, createElement: (tag) => node(tag), addEventListener() {}, dispatchEvent() {}, body: node("body"),
-  querySelectorAll: (sel) => (sel === "[data-tier-filter]" ? pills : sel === "#set-coverage-rows tr[data-coverage-row]" ? rows : []) };
+  documentElement: root,
+  querySelectorAll: (sel) => (sel === "[data-tier-filter]" ? pills : sel === "#set-coverage-rows tr[data-coverage-row]" ? rows
+    : sel === "[data-theme-set]" ? themeBtns : []) };
 
 let serverUp = true;
 global.fetch = (url) => {
@@ -61,7 +72,11 @@ const visible = () => rows.filter((r) => !r.hidden).map((r) => r.getAttribute("d
 const pressed = () => pills.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.getAttribute("data-tier-filter"));
 
 eval(appSrc);
+const downloads = [];
+window.NM.download = (name, text, type) => downloads.push({ name, text, type });
 eval(setSrc);
+const toasts = () => byId("nm-toasts").children.map((c) => c.textContent);
+const themePressed = () => themeBtns.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.getAttribute("data-theme-set"));
 
 (async () => {
   const r = {};
@@ -85,6 +100,38 @@ eval(setSrc);
     pills.find((b) => b.getAttribute("data-tier-filter") === t).click();
     r.filters[t] = { visible: visible(), pressed: pressed() };
   }
+
+  // v0.6.16 live search, alone and combined with a tier pill
+  const search = byId("set-coverage-search");
+  const typeSearch = (v) => { search.value = v; search.dispatchEvent({ type: "input" }); };
+  const emptyHidden = () => byId("set-coverage-empty").classList.contains("hidden");
+  r.search = {};
+  typeSearch("ACL");
+  r.search.acl = { visible: visible(), empty_hidden: emptyHidden() };
+  pills.find((b) => b.getAttribute("data-tier-filter") === "1").click();
+  r.search.acl_tier1 = { visible: visible(), empty_hidden: emptyHidden() };
+  typeSearch("ospfv2 nssa");
+  r.search.multi_term_tier1 = visible();
+  pills.find((b) => b.getAttribute("data-tier-filter") === "all").click();
+  typeSearch("");
+  r.search.cleared = { visible: visible(), empty_hidden: emptyHidden() };
+
+  // Export JSON + toast
+  byId("set-coverage-export").click();
+  r.export = { name: downloads[0] && downloads[0].name, type: downloads[0] && downloads[0].type,
+    data: downloads[0] && JSON.parse(downloads[0].text), toasts: toasts() };
+
+  // labelled Light / Dark control drives the header toggle
+  r.theme = { initial: themePressed() };
+  themeBtns[1].click();
+  await tick();
+  r.theme.after_dark = { pressed: themePressed(), dark: root.classList.contains("dark") };
+  themeBtns[1].click();
+  await tick();
+  r.theme.dark_again_noop = { pressed: themePressed(), dark: root.classList.contains("dark") };
+  byId("theme-toggle").click();          // header toggle
+  await tick();
+  r.theme.after_header = { pressed: themePressed(), dark: root.classList.contains("dark") };
 
   serverUp = false;
   byId("set-health-refresh").click();

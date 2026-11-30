@@ -205,9 +205,9 @@ class TestI18n:
             assert used <= keys, used - keys
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.15"
-        assert "/static/js/deploy.js?v=0.6.15" in client.get("/deploy?lang=en").text
-        assert "/static/js/history.js?v=0.6.15" in client.get("/history?lang=en").text
+        assert web.ASSET_VERSION == "0.6.16"
+        assert "/static/js/deploy.js?v=0.6.16" in client.get("/deploy?lang=en").text
+        assert "/static/js/history.js?v=0.6.16" in client.get("/history?lang=en").text
 
 
 # --------------------------------------------------------------------------- behaviour (Node harnesses)

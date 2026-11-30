@@ -230,18 +230,24 @@
     else if (desktopMq.addListener) desktopMq.addListener(onViewportChange);
   }
   syncToggle();
+  if (isMac()) document.querySelectorAll("[data-sidebar-kbd]").forEach(function (k) { k.textContent = "⌘B"; });
   window.NMSidebar = { toggle: toggleSidebar, setOpen: setNav, setCollapsed: setCollapsed,
                        isOpen: function () { return navOpen; }, isCollapsed: isCollapsed };
 
   // ---- Live API health badge (polls /api/health)
+  // The badge links to /settings; a soft ping ring around the dot signals "live" while the AI engine is ready.
   var dot = document.getElementById("health-dot");
+  var pulse = document.getElementById("health-pulse");
   var text = document.getElementById("health-text");
   var badge = document.getElementById("health-badge");
   function paint(state, title) {
     var colors = { ok: "bg-emerald-500", rule: "bg-amber-500", off: "bg-rose-500" };
-    dot.className = "h-2 w-2 rounded-full " + colors[state];
+    dot.className = "relative inline-flex h-2 w-2 rounded-full " + colors[state];
+    if (pulse) pulse.className = state === "ok"
+      ? "absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 motion-safe:animate-ping"
+      : "absolute hidden h-full w-full rounded-full";
     text.textContent = state === "ok" ? T.health_ai_ready : state === "rule" ? T.health_rule_only : T.health_offline;
-    badge.title = title || "";
+    badge.title = (title ? title + " · " : "") + (T.health_open_settings || "");
   }
   function poll() {
     if (!dot) return;

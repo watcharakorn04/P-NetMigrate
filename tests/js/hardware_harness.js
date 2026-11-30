@@ -44,7 +44,15 @@ if (PRE[0]) { byId("hw-device").classList.add("hidden"); byId("hw-model").classL
 
 const CATALOG = [["isr4321", "cisco_ios_xe", "router"], ["c9200l-24t-4g", "cisco_ios_xe", "switch"],
   ["ar6120", "huawei_vrp", "router"], ["s5735-l24t4x", "huawei_vrp", "switch"], ["s5735-l48t4x", "huawei_vrp", "switch"]];
-const rows = CATALOG.map(([k, v, kind]) => { const tr = node("tr"); tr.attrs["data-hw-row"] = ""; tr.attrs["data-vendor"] = v; tr.attrs["data-kind"] = kind; tr.key = k; return tr; });
+const rows = CATALOG.map(([k, v, kind]) => {
+  const tr = node("tr"); tr.attrs["data-hw-row"] = ""; tr.attrs["data-vendor"] = v; tr.attrs["data-kind"] = kind; tr.key = k;
+  // v0.6.16: search text, model key / display name and the hidden "Selected" badge, as hardware.html renders them
+  tr.attrs["data-hw-key"] = k; tr.attrs["data-hw-display"] = "Model " + k.toUpperCase();
+  tr.attrs["data-search"] = (k + " " + v + " " + kind).toLowerCase();
+  tr.badge = node("span"); tr.badge.classList.add("hidden");
+  tr.querySelector = (sel) => (sel === "[data-hw-selected-badge]" ? tr.badge : null);
+  return tr;
+});
 const useBtns = CATALOG.map(([k]) => { const b = node("button"); b.attrs["data-hw-use-model"] = k; return b; });
 const filterBtns = ["all", "cisco_ios_xe", "huawei_vrp", "router", "switch"].map((f) => {
   const b = node("button"); b.attrs["data-hw-filter"] = f; b.attrs["aria-pressed"] = f === "all" ? "true" : "false"; return b; });
@@ -69,7 +77,7 @@ global.window = { NM_LANG: "en", isSecureContext: true,
     hw_virtual_none: "NONE", hw_state_active: "Active", hw_state_prepared: "Prepared", hw_state_unused: "Unused",
     hw_out_of_range: "OOR", hw_trim: "TRIM", hw_shortfall: "SHORT", hw_not_on_model: "not on model",
     hw_capacity: "CAP", hw_declared: "DECL", inv_model_none: "none", dep_pick_conversion: "PICK", empty_input: "EMPTY",
-    hw_pick_device: "PICKDEV" } };
+    hw_pick_device: "PICKDEV", hw_selected_toast: "{model} SELECTED" } };
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
 global.location = { search: PRE[0] === "query" ? "?device=" + PRE[1] : "" };
@@ -121,6 +129,33 @@ eval(hwSrc);
     r.filters[f] = { visible: visible(), pressed: pressed() };
   }
 
+  // live catalogue search, alone and combined with a pill; the empty-state line follows the visible count
+  const search = byId("hw-catalog-search");
+  const typeSearch = (v) => { search.value = v; search.dispatchEvent({ type: "input" }); };
+  r.search = {};
+  typeSearch("S5735");
+  r.search.s5735 = { visible: visible(), empty_hidden: byId("hw-catalog-empty").classList.contains("hidden") };
+  filterBtns.find((b) => b.attrs["data-hw-filter"] === "cisco_ios_xe").click();
+  r.search.s5735_cisco = { visible: visible(), empty_hidden: byId("hw-catalog-empty").classList.contains("hidden") };
+  filterBtns.find((b) => b.attrs["data-hw-filter"] === "all").click();
+  typeSearch("huawei switch");
+  r.search.multi_term = visible();
+  typeSearch("");
+  r.search.cleared = { visible: visible(), empty_hidden: byId("hw-catalog-empty").classList.contains("hidden") };
+
+  const selected = () => rows.filter((x) => x.attrs["data-hw-selected"] === "true").map((x) => x.key);
+  const toasts = () => byId("nm-toasts").children.map((c) => c.textContent);
+  useBtns.find((b) => b.attrs["data-hw-use-model"] === "s5735-l24t4x").click();
+  const sel = rows.find((x) => x.key === "s5735-l24t4x");
+  r.selected = { keys: selected(), tinted: sel.classList.contains("bg-emerald-50/70") && sel.classList.contains("dark:bg-emerald-500/10"),
+    badge_visible: !sel.badge.classList.contains("hidden"),
+    others_plain: rows.filter((x) => x !== sel).every((x) => !x.classList.contains("bg-emerald-50/70") && x.badge.classList.contains("hidden")),
+    toast: toasts() };
+  useBtns.find((b) => b.attrs["data-hw-use-model"] === "ar6120").click();
+  r.selected_moves = { keys: selected(), old_badge_hidden: sel.badge.classList.contains("hidden") };
+  byId("hw-model").value = "c9200l-24t-4g";
+  byId("hw-model").dispatchEvent({ type: "change" });
+  r.selected_by_select = selected();
   useBtns.find((b) => b.attrs["data-hw-use-model"] === "s5735-l24t4x").click();
   r.use_model = { tgt: tgtRadios.find((x) => x.checked).value, model: byId("hw-model").value,
     model_hidden: byId("hw-model").classList.contains("hidden"), device_hidden: byId("hw-device").classList.contains("hidden"),

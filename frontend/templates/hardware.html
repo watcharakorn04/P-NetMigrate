@@ -134,6 +134,12 @@
   <section id="hw-catalog" class="nm-card min-w-0 p-0">
     <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
       <h2 class="mr-auto text-sm font-semibold">{{ t('hw_catalog') }}</h2>
+      <label class="relative w-full min-w-0 sm:w-56">
+        <span class="sr-only">{{ t('hw_cat_search_label') }}</span>
+        <svg class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+        <input id="hw-catalog-search" type="search" data-hw-search autocomplete="off" placeholder="{{ t('hw_cat_search') }}"
+               class="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-2 text-xs focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:border-slate-700 dark:bg-slate-950">
+      </label>
       <div id="hw-filters" role="group" aria-label="{{ t('hw_filter_label') }}" class="flex flex-wrap gap-1.5">
         <button type="button" data-hw-filter="all" aria-pressed="true" class="{{ pill_cls }}">{{ t('hw_filter_all') }} <span class="tabular-nums opacity-70">{{ catalog|length }}</span></button>
         <button type="button" data-hw-filter="cisco_ios_xe" aria-pressed="false" class="{{ pill_cls }}">Cisco IOS-XE <span class="tabular-nums opacity-70">{{ n_cisco }}</span></button>
@@ -146,8 +152,11 @@
       <th class="nm-th">{{ t('inv_model') }}</th><th class="nm-th">{{ t('vendor') }}</th><th class="nm-th">{{ t('hw_kind') }}</th><th class="nm-th">{{ t('ports') }}</th><th class="nm-th">{{ t('hw_ranges') }}</th><th class="nm-th text-right"><span class="sr-only">{{ t('hw_use_model') }}</span></th></tr></thead>
       <tbody id="hw-catalog-rows" class="divide-y divide-slate-100 dark:divide-slate-800">
         {% for m in catalog %}
-        <tr data-hw-row data-vendor="{{ m.vendor }}" data-kind="{{ m.kind }}">
-          <td class="nm-td font-medium">{{ m.display }}</td>
+        <tr data-hw-row data-vendor="{{ m.vendor }}" data-kind="{{ m.kind }}" data-hw-key="{{ m.key }}" data-hw-display="{{ m.display }}"
+            data-search="{{ (m.display ~ ' ' ~ m.key ~ ' ' ~ ('cisco ios-xe' if m.vendor == 'cisco_ios_xe' else 'huawei vrp') ~ ' ' ~ m.kind ~ ' ' ~ t('hw_kind_' ~ m.kind) ~ ' ' ~ m.ranges|join(' '))|lower }}"
+            class="transition-colors">
+          <td class="nm-td font-medium">{{ m.display }}
+            <span data-hw-selected-badge class="ml-1.5 hidden whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-[10px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-700">✓ {{ t('hw_selected') }}</span></td>
           <td class="nm-td"><span data-vendor-badge="{{ m.vendor }}" class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ vendor_badge[m.vendor] }}">{{ 'Cisco IOS-XE' if m.vendor == 'cisco_ios_xe' else 'Huawei VRP' }}</span></td>
           <td class="nm-td"><span data-kind-badge="{{ m.kind }}" class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ kind_badge[m.kind] }}">{{ t('hw_kind_' ~ m.kind) }}</span></td>
           <td class="nm-td tabular-nums">{{ m.capacity }}</td>
@@ -157,6 +166,7 @@
         </tr>
         {% endfor %}
       </tbody></table></div>
+    <p id="hw-catalog-empty" role="status" class="hidden px-4 py-6 text-center text-sm text-slate-400 dark:text-slate-500">{{ t('hw_cat_none') }}</p>
     <p class="px-4 py-2 text-xs text-slate-500 dark:text-slate-400">{{ t('hw_catalog_note') }}</p>
   </section>
 </div>

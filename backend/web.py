@@ -21,7 +21,7 @@ TEMPLATES_DIR = FRONTEND_DIR / "templates"
 STATIC_DIR = FRONTEND_DIR / "static"
 LANG_COOKIE = "lang"
 # Bumped with every UI release: appended to /static URLs so browsers never run a stale script.
-ASSET_VERSION = "0.6.15"
+ASSET_VERSION = "0.6.16"
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals["asset_v"] = ASSET_VERSION
@@ -31,14 +31,17 @@ DIRECTIONS = {
     "h2c": (Vendor.HUAWEI_VRP, Vendor.CISCO_IOS_XE),
 }
 
-# The 8 modules of proposal §2.3.1 — all live.
+# The 8 modules of proposal §2.3.1 — all live. "group" marks the first module of each sidebar group
+# (Migration 1–2, Operations 3–5, Analysis & System 6–8); the sidebar draws a divider + label before it.
 NAV_MODULES = [
-    {"key": "nav_m1", "href": "/", "icon": "M4 7h16M4 12h10M4 17h7"},
+    {"key": "nav_m1", "href": "/", "icon": "M4 7h16M4 12h10M4 17h7", "group": "nav_group_migration"},
     {"key": "nav_m2", "href": "/batch", "icon": "M4 6h16v4H4zM4 14h16v4H4z"},
-    {"key": "nav_m3", "href": "/inventory", "icon": "M3 5h18v6H3zM3 13h18v6H3zM7 8h.01M7 16h.01"},
+    {"key": "nav_m3", "href": "/inventory", "icon": "M3 5h18v6H3zM3 13h18v6H3zM7 8h.01M7 16h.01",
+     "group": "nav_group_operations"},
     {"key": "nav_m4", "href": "/deploy", "icon": "M5 12h14M13 6l6 6-6 6"},
     {"key": "nav_m5", "href": "/history", "icon": "M4 19V9M10 19V5M16 19v-7M22 19H2"},
-    {"key": "nav_m6", "href": "/settings", "icon": "M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 100 8 4 4 0 000-8z"},
+    {"key": "nav_m6", "href": "/settings", "icon": "M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 100 8 4 4 0 000-8z",
+     "group": "nav_group_analysis"},
     {"key": "nav_m7", "href": "/topology", "icon": "M6 6h.01M18 6h.01M12 18h.01M6 6l6 12 6-12"},
     {"key": "nav_m8", "href": "/hardware", "icon": "M9 3h6v4H9zM5 7h14v14H5zM9 12h6M9 16h6"},
 ]

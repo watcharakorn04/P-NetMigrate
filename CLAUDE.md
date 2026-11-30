@@ -8,7 +8,7 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete.** Milestones 1–5 are done and **1944 `pytest` tests pass**.
+**Status: feature-complete.** Milestones 1–5 are done and **2030 `pytest` tests pass**.
 
 | Milestone | Delivered |
 |---|---|
@@ -25,7 +25,11 @@ The shell is responsive: the header toggle `#nav-open` (and `Ctrl+B` / `Cmd+B`, 
 slide-over drawer with a dimmed backdrop below `lg` (1024px; closes on backdrop click, `Escape` or a link click) and
 collapses it to an icon-only mini rail (`w-16`, native `title` tooltips) at `lg` and up, saved in
 `localStorage["nm_sidebar_collapsed"]` and restored before first paint as `<html class="nm-sidebar-collapsed">`.
-Sidebar links never get count badges or extra elements (number + icon + label only).
+Sidebar links never get count badges or extra elements (number + icon + label only). The 8 modules are grouped
+(Migration 1–2, Operations 3–5, Analysis & System 6–8, `web.NAV_MODULES[i]["group"]`) by separate divider `<li>` items, and
+`#sidenav-footer` (`mt-auto`) shows a `Ctrl+B` hint; group labels and the footer hide in the mini rail. The top bar has a
+desktop version pill (`#app-version`, `v{{ asset_v }}`), a Command Bar pill with a keycap `Ctrl K`, the AI status pill
+(`#health-badge`, links to `/settings`, live-pulse `#health-pulse` while AI is ready) and a segmented EN | TH switcher.
 
 **Stack** (Python 3.11+, see [requirements.txt](requirements.txt)):
 
@@ -359,7 +363,7 @@ tests/
   test_bidirectional_guardrails.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
   test_deploy_ui.py  test_history_ui.py  test_settings_ui.py  test_hardware_ui.py  test_topology_ui.py
   test_final_ux_polish.py  test_visual_inventory_polish.py  test_deploy_dashboard_polish.py
-  test_responsive_shell.py
+  test_responsive_shell.py  test_saas_shell_polish.py
 ```
 
 Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` on any UI/JS change.

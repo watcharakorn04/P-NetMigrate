@@ -55,29 +55,69 @@
     $("hw-error").textContent = "";
   });
 
-  // Catalogue filter pills (client-side) - vendor or type.
+  // Catalogue filter pills (client-side) - vendor or type - combined with the live search box.
   var filterBtns = document.querySelectorAll("[data-hw-filter]");
-  function applyFilter(f) {
-    filterBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-hw-filter") === f ? "true" : "false"); });
+  var currentFilter = "all";
+  function searchTerms() {
+    var box = $("hw-catalog-search");
+    return String((box && box.value) || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  }
+  function applyCatalog() {
+    var f = currentFilter, terms = searchTerms(), shown = 0;
     document.querySelectorAll("[data-hw-row]").forEach(function (row) {
-      var show = f === "all" || row.getAttribute("data-vendor") === f || row.getAttribute("data-kind") === f;
+      var hay = (row.getAttribute("data-search") || row.getAttribute("data-hw-key") || "").toLowerCase();
+      var show = (f === "all" || row.getAttribute("data-vendor") === f || row.getAttribute("data-kind") === f) &&
+        terms.every(function (t) { return hay.indexOf(t) !== -1; });
       row.classList.toggle("hidden", !show);
+      if (show) shown++;
     });
+    var empty = $("hw-catalog-empty");
+    if (empty) empty.classList.toggle("hidden", shown > 0);
+    return shown;
+  }
+  function applyFilter(f) {
+    currentFilter = f;
+    filterBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-hw-filter") === f ? "true" : "false"); });
+    applyCatalog();
   }
   filterBtns.forEach(function (b) { b.addEventListener("click", function () { applyFilter(b.getAttribute("data-hw-filter")); }); });
+  var searchBox = $("hw-catalog-search");
+  if (searchBox) searchBox.addEventListener("input", applyCatalog);
 
-  // Use model: TARGET MODEL -> From catalogue, select it, scroll up to the form.
+  // Selected catalogue row: subtle emerald tint + "Selected" badge on the row whose model is the current target.
+  var SELECTED_CLS = ["bg-emerald-50/70", "dark:bg-emerald-500/10"];
+  function markSelected(key) {
+    var hit = null;
+    document.querySelectorAll("[data-hw-row]").forEach(function (row) {
+      var on = !!key && row.getAttribute("data-hw-key") === key;
+      SELECTED_CLS.forEach(function (c) { row.classList.toggle(c, on); });
+      row.setAttribute("data-hw-selected", on ? "true" : "false");
+      if (on) hit = row;
+      var badge = row.querySelector ? row.querySelector("[data-hw-selected-badge]") : null;
+      if (badge) badge.classList.toggle("hidden", !on);
+    });
+    return hit;
+  }
+
+  // Use model: TARGET MODEL -> From catalogue, select it, highlight the row, scroll up to the form.
   document.querySelectorAll("[data-hw-use-model]").forEach(function (b) {
     b.addEventListener("click", function () {
+      var key = b.getAttribute("data-hw-use-model");
       document.querySelectorAll('input[name="hw-tgt"]').forEach(function (r) { r.checked = r.value === "model"; });
       syncTarget();
-      $("hw-model").value = b.getAttribute("data-hw-use-model");
+      $("hw-model").value = key;
       $("hw-error").textContent = "";
+      var row = markSelected(key);
+      var name = (row && row.getAttribute("data-hw-display")) || key;
+      if (window.showToast) window.showToast(fmt(T.hw_selected_toast || "{model}", { model: name }), "success");
       var form = $("hw-form");
       if (form && form.scrollIntoView) form.scrollIntoView({ behavior: "smooth", block: "start" });
       if ($("hw-model").focus) $("hw-model").focus({ preventScroll: true });
     });
   });
+  // Picking a model straight from the TARGET MODEL list moves the highlight too.
+  $("hw-model").addEventListener("change", function () { markSelected($("hw-model").value); });
+  window.NMHardware = { filter: applyCatalog, markSelected: markSelected };
 
   NM.api("/api/history?limit=50").then(function (res) {
     res.items.forEach(function (r) {

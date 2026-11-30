@@ -557,6 +557,36 @@ UI: dict[str, dict[str, str]] = {
     "guide_hw_1": {"th": "เลือกผลการแปลงจากประวัติ หรือวางคำสั่ง", "en": "Pick a saved conversion or paste commands"},
     "guide_hw_2": {"th": "เลือกอุปกรณ์จากคลัง หรือรุ่นจากแค็ตตาล็อก", "en": "Choose an inventory device or a catalogue model"},
     "guide_hw_3": {"th": "กด \"ตรวจสอบ\" เพื่อดูผลและการใช้พอร์ต", "en": "Press Check to see the verdict and port usage"},
+    # ---- v0.6.16 shell polish: version pill, AI status link, sidebar groups + shortcut hint
+    "app_version_tip": {"th": "เวอร์ชันของ NetMigrate", "en": "NetMigrate version"},
+    "health_open_settings": {"th": "เปิดหน้าการตั้งค่าระบบและสถานะ API", "en": "Open System Settings & API Health"},
+    "nav_group_migration": {"th": "การย้ายคอนฟิก", "en": "Migration"},
+    "nav_group_operations": {"th": "การปฏิบัติงาน", "en": "Operations"},
+    "nav_group_analysis": {"th": "วิเคราะห์และระบบ", "en": "Analysis & System"},
+    "sidebar_hint": {"th": "เพื่อแสดง/ซ่อนแถบเมนู", "en": "to toggle the sidebar"},
+    # ---- v0.6.16 Settings: coverage search / export, labelled theme control
+    "set_cov_search": {"th": "ค้นหากลุ่มกฎ…", "en": "Search rule groups…"},
+    "set_cov_search_label": {"th": "ค้นหาในตารางความครอบคลุมของกฎ", "en": "Search the rule coverage matrix"},
+    "set_cov_export": {"th": "ส่งออก JSON", "en": "Export JSON"},
+    "set_cov_export_tip": {"th": "ดาวน์โหลดตารางความครอบคลุมของกฎเป็นไฟล์ JSON", "en": "Download the rule coverage matrix as JSON"},
+    "set_cov_exported": {"th": "ส่งออกตารางความครอบคลุมเป็น JSON แล้ว", "en": "Coverage matrix exported as JSON"},
+    "set_cov_none": {"th": "ไม่พบกลุ่มกฎที่ตรงกับคำค้น", "en": "No rule groups match your search"},
+    "set_theme_light": {"th": "สว่าง", "en": "Light"},
+    "set_theme_dark": {"th": "มืด", "en": "Dark"},
+    # ---- v0.6.16 Hardware: catalogue search + selected row
+    "hw_cat_search": {"th": "ค้นหารุ่นหรือช่วงพอร์ต…", "en": "Search models or port ranges…"},
+    "hw_cat_search_label": {"th": "ค้นหาในแค็ตตาล็อกฮาร์ดแวร์", "en": "Search the hardware catalogue"},
+    "hw_cat_none": {"th": "ไม่พบรุ่นที่ตรงกับตัวกรอง", "en": "No models match the current filter"},
+    "hw_selected": {"th": "เลือกแล้ว", "en": "Selected"},
+    "hw_selected_toast": {"th": "เลือกรุ่น {model} เป็นรุ่นเป้าหมายแล้ว", "en": "{model} selected as the target model"},
+    # ---- v0.6.16 Topology: copy AI explanation, advisory filter
+    "topo_ai_copy": {"th": "คัดลอก", "en": "Copy"},
+    "topo_ai_copy_tip": {"th": "คัดลอกคำอธิบายจาก AI (ต้องตรวจสอบก่อนใช้)", "en": "Copy the AI explanation (review before use)"},
+    "topo_ai_copy_empty": {"th": "ยังไม่มีคำอธิบายจาก AI ให้คัดลอก", "en": "No AI explanation to copy yet"},
+    "adv_filter": {"th": "กรองคำสั่ง…", "en": "Filter commands…"},
+    "adv_filter_label": {"th": "กรองคำสั่งในคอนฟิกทั้งสองยี่ห้อ", "en": "Filter commands in both vendor configs"},
+    "adv_filter_count": {"th": "{shown} / {total} บรรทัด", "en": "{shown} / {total} lines"},
+    "adv_filter_none": {"th": "ไม่มีคำสั่งที่ตรงกับตัวกรอง", "en": "No commands match the filter"},
 }
 
 

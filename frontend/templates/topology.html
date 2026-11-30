@@ -96,7 +96,11 @@
       <div class="nm-card min-w-0 xl:col-span-2">
         <div class="flex items-center gap-2">
           <h2 class="text-sm font-semibold">{{ t('topo_ai_title') }}</h2>
-          <button id="topo-ai" type="button" class="nm-btn ml-auto px-2 py-1 text-xs" {% if not ai_available %}disabled title="{{ t('selective_need_key') }}"{% endif %}>{{ t('topo_ai_btn') }}</button>
+          <button id="topo-ai-copy" type="button" data-topo-ai-copy disabled title="{{ t('topo_ai_copy_tip') }}" class="nm-btn ml-auto px-2 py-1 text-xs">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 15V5a2 2 0 012-2h8"/></svg>
+            <span data-copy-label>{{ t('topo_ai_copy') }}</span>
+          </button>
+          <button id="topo-ai" type="button" class="nm-btn px-2 py-1 text-xs" {% if not ai_available %}disabled title="{{ t('selective_need_key') }}"{% endif %}>{{ t('topo_ai_btn') }}</button>
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('topo_ai_hint') }}</p>
         {% if not ai_available %}<p class="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">{{ t('topo_ai_off') }}</p>{% endif %}
@@ -143,6 +147,11 @@
           <h2 class="text-sm font-semibold">{{ t('adv_title') }}</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('adv_hint') }}</p>
         </div>
+        <label class="min-w-0 basis-full sm:basis-auto"><span class="nm-label">{{ t('adv_filter_label') }}</span>
+          <span class="relative block">
+            <svg class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+            <input id="adv-filter" type="search" data-adv-filter autocomplete="off" placeholder="{{ t('adv_filter') }}" class="nm-input pl-8 sm:w-56">
+          </span></label>
         <label><span class="nm-label">{{ t('topo_device') }}</span><select id="adv-device" class="nm-input"></select></label>
         <label><span class="nm-label">{{ t('adv_level') }}</span>
           <select id="adv-level" class="nm-input">
@@ -154,6 +163,7 @@
         <div class="min-w-0 rounded-lg border border-slate-200 dark:border-slate-800">
           <div class="flex items-center border-b border-slate-200 px-3 py-2 dark:border-slate-800">
             <span class="text-sm font-semibold">{{ name }}</span>
+            <span id="adv-count-{{ v }}" data-adv-count="{{ v }}" class="ml-2 font-mono text-[11px] tabular-nums text-slate-400 empty:hidden dark:text-slate-500"></span>
             <button type="button" class="nm-btn ml-auto px-2 py-1 text-xs" data-adv-copy="{{ v }}">{{ t('copy') }}</button>
             <button type="button" class="nm-btn ml-1 px-2 py-1 text-xs" data-adv-download="{{ v }}">{{ t('download_txt') }}</button>
           </div>

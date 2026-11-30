@@ -53,7 +53,10 @@ global.window = { NM_LANG: "en", isSecureContext: true,
   NM_I18N: { topo_queue_count: "{n} QUEUED", topo_ignored: "{n} IGNORED", topo_remove: "REMOVE", topo_vendor_zip: "ZIP",
     topo_vendor_pending: "PENDING", topo_vendor_unknown_short: "UNKNOWN", topo_vendor_unknown: "vendor?", topo_map: "MAP",
     topo_link_l3: "L3", topo_link_bgp: "BGP", topo_link_desc: "DESC", topo_vlan_multi: "MULTI", topo_vlan_single: "SINGLE",
-    topo_shared: "SHARED", topo_role_rule: "ROLE_RULE", none: "NONE" } };
+    topo_shared: "SHARED", topo_role_rule: "ROLE_RULE", none: "NONE",
+    topo_ai_copy_empty: "AI_COPY_EMPTY", toast_copied: "COPIED", adv_filter_none: "NO_MATCH", adv_filter_count: "{shown}/{total}" } };
+const clipboard = [];
+Object.defineProperty(global, "navigator", { value: { userAgent: "harness", clipboard: { writeText: (s) => { clipboard.push(s); return Promise.resolve(); } } }, configurable: true });
 global.CustomEvent = function (type) { this.type = type; };
 global.setInterval = () => 0;
 global.location = { search: "" };
@@ -69,6 +72,7 @@ global.fetch = (url, opts) => {
   if (url.startsWith("/api/health")) return json({ ai_available: false, message: "ok" });
   const m = url.match(/^\/static\/samples\/(\w+_sample\.txt)$/);
   if (m) { const t = fs.readFileSync(path.join(samplesDir, m[1]), "utf8"); return Promise.resolve({ ok: true, blob: () => Promise.resolve({ _t: t }) }); }
+  if (url.startsWith("/api/topology/describe")) return json({ available: true, text: "AI EXPLANATION TEXT" });
   if (url.startsWith("/api/topology/analyze")) { posts.push(opts.body.m.map(([k, v, n]) => [k, n])); return json(ANALYZE); }
   return json({}, 404);
 };
@@ -129,6 +133,39 @@ const state = () => ({ wrap_hidden: byId("topo-queue-wrap").classList.contains("
   r.vlan_reach = withAttr(byId("topo-vlans"), "data-vlan-reach").map((b) => b.attrs["data-vlan-reach"]);
   r.advisory_cisco = byId("adv-cisco_ios_xe").textContent;
   r.adv_options = byId("adv-device").children.length;
+
+  // v0.6.16: Copy AI explanation (disabled until there is text) and the advisory quick filter
+  const toasts = () => byId("nm-toasts").children.map((c) => c.textContent);
+  r.ai_copy = { disabled_after_analyze: byId("topo-ai-copy").disabled };
+  byId("topo-ai-copy").click();
+  r.ai_copy.empty_toast = toasts().slice(-1)[0];
+  r.ai_copy.clipboard_before = clipboard.length;
+  byId("topo-ai").click();
+  await tick(40);
+  r.ai_copy.enabled_after_ai = !byId("topo-ai-copy").disabled;
+  byId("topo-ai-copy").click();
+  await tick(20);
+  r.ai_copy.clipboard = clipboard.slice();
+  r.ai_copy.copied_toast = toasts().slice(-1)[0];
+
+  const advFilter = byId("adv-filter");
+  const filterAdv = (v) => { advFilter.value = v; advFilter.dispatchEvent({ type: "input" }); };
+  const full = { cisco: byId("adv-cisco_ios_xe").textContent, huawei: byId("adv-huawei_vrp").textContent };
+  const term = (full.cisco.split("\n").find((l) => l.trim() && !/^[!#]/.test(l.trim())) || "").trim().split(/\s+/)[0];
+  filterAdv(term.toUpperCase());
+  r.adv_filter = { term, full, cisco: byId("adv-cisco_ios_xe").textContent, huawei: byId("adv-huawei_vrp").textContent,
+    count_cisco: byId("adv-count-cisco_ios_xe").textContent, count_huawei: byId("adv-count-huawei_vrp").textContent };
+  filterAdv("zzz-no-such-command");
+  r.adv_filter.none = { cisco: byId("adv-cisco_ios_xe").textContent, count: byId("adv-count-cisco_ios_xe").textContent };
+  filterAdv(term);
+  byId("adv-level").value = "2";
+  byId("adv-level").dispatchEvent({ type: "change" });
+  r.adv_filter.kept_after_level = { value: advFilter.value, cisco: byId("adv-cisco_ios_xe").textContent };
+  byId("adv-level").value = "1";
+  byId("adv-level").dispatchEvent({ type: "change" });
+  filterAdv("");
+  r.adv_filter.cleared = { cisco: byId("adv-cisco_ios_xe").textContent === full.cisco,
+    huawei: byId("adv-huawei_vrp").textContent === full.huawei, count: byId("adv-count-cisco_ios_xe").textContent };
 
   byId("topo-export-json").click();
   byId("topo-export-svg").click();

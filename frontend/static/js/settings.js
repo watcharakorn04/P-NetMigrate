@@ -1,6 +1,7 @@
 // Module 6 — System Settings & API Health.
 // /api/health check (state chip, JSON, latency + summary strip), Copy JSON / Copy diagnostics,
-// and client-side Tier filter for the rule-coverage matrix. The API key is never read or copied:
+// client-side Tier filter + live search + Export JSON for the rule-coverage matrix, and the labelled
+// Light / Dark control. The API key is never read or copied:
 // /api/health does not echo it and the diagnostics blob only says whether it is configured.
 (function () {
   var NM = window.NM, T = NM.T;
@@ -56,13 +57,66 @@
     return "NetMigrate diagnostics\n" + JSON.stringify(data, null, 2);
   }
 
+  // Tier pills and the live search box combine: a row is shown when it matches both.
+  var currentTier = "all";
+  function searchTerms() {
+    var box = $("set-coverage-search");
+    return String((box && box.value) || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  }
+  function applyCoverageFilter() {
+    var terms = searchTerms(), shown = 0;
+    document.querySelectorAll("#set-coverage-rows tr[data-coverage-row]").forEach(function (tr) {
+      var hay = (tr.getAttribute("data-search") || tr.getAttribute("data-coverage-row") || "").toLowerCase();
+      var ok = (currentTier === "all" || tr.getAttribute("data-tier") === currentTier) &&
+        terms.every(function (t) { return hay.indexOf(t) !== -1; });
+      tr.hidden = !ok;
+      if (ok) shown++;
+    });
+    var empty = $("set-coverage-empty");
+    if (empty) empty.classList.toggle("hidden", shown > 0);
+    return shown;
+  }
   function applyTierFilter(tier) {
+    currentTier = tier;
     document.querySelectorAll("[data-tier-filter]").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-tier-filter") === tier ? "true" : "false");
     });
-    document.querySelectorAll("#set-coverage-rows tr[data-coverage-row]").forEach(function (tr) {
-      tr.hidden = tier !== "all" && tr.getAttribute("data-tier") !== tier;
+    applyCoverageFilter();
+  }
+
+  // Export JSON: the whole matrix (rule metadata only; never the API key or any credential).
+  function coverageExport() {
+    var data = {};
+    try { data = JSON.parse(($("set-coverage-data") || {}).textContent || "{}"); } catch (e) { data = {}; }
+    return {
+      tool: "NetMigrate", module: "settings", report: "rule_coverage_matrix", generated_at: new Date().toISOString(),
+      version: data.version, lang: data.lang, overall_percent: data.overall_percent, rows: data.rows || [],
+    };
+  }
+  function exportCoverage() {
+    var stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+    NM.download("netmigrate-rule-coverage-" + stamp + ".json", JSON.stringify(coverageExport(), null, 2), "application/json");
+    if (window.showToast) window.showToast(T.set_cov_exported, "success");
+  }
+
+  // Labelled Light / Dark control: drives the header #theme-toggle (app.js persists the choice) and stays in sync
+  // when the theme is changed from the header or the command palette.
+  function isDark() {
+    var root = document.documentElement;
+    return !!(root && root.classList && root.classList.contains("dark"));
+  }
+  function syncThemeButtons() {
+    var dark = isDark();
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", (b.getAttribute("data-theme-set") === "dark") === dark ? "true" : "false");
     });
+  }
+  function setTheme(want) {
+    if ((want === "dark") !== isDark()) {
+      var toggle = $("theme-toggle");
+      if (toggle) toggle.click();
+    }
+    syncThemeButtons();
   }
 
   $("set-health-refresh").addEventListener("click", check);
@@ -71,5 +125,19 @@
   document.querySelectorAll("[data-tier-filter]").forEach(function (b) {
     b.addEventListener("click", function () { applyTierFilter(b.getAttribute("data-tier-filter")); });
   });
+  var search = $("set-coverage-search");
+  if (search) search.addEventListener("input", applyCoverageFilter);
+  var exportBtn = $("set-coverage-export");
+  if (exportBtn) exportBtn.addEventListener("click", exportCoverage);
+  document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+    b.addEventListener("click", function () { setTheme(b.getAttribute("data-theme-set")); });
+  });
+  var headerToggle = $("theme-toggle");
+  if (headerToggle) headerToggle.addEventListener("click", function () { setTimeout(syncThemeButtons, 0); });
+  if (window.MutationObserver && document.documentElement) {
+    new MutationObserver(syncThemeButtons).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  }
+  syncThemeButtons();
+  window.NMSettings = { filter: applyCoverageFilter, exportData: coverageExport, setTheme: setTheme };
   check();
 })();

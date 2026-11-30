@@ -99,7 +99,7 @@ class TestHardwareMarkup:
     def test_catalogue_badges_and_rows(self, client):
         html = client.get("/hardware?lang=en").text
         body = html[html.index('id="hw-catalog-rows"'):html.index("</tbody>", html.index('id="hw-catalog-rows"'))]
-        rows = re.findall(r'<tr data-hw-row data-vendor="([^"]+)" data-kind="([^"]+)">', body)
+        rows = re.findall(r'<tr data-hw-row data-vendor="([^"]+)" data-kind="([^"]+)"[^>]*>', body)
         assert rows == [(m.vendor.value, m.kind) for m in CATALOG.values()]
         for vendor, colour in (("cisco_ios_xe", "sky"), ("huawei_vrp", "rose")):
             badges = re.findall(rf'data-vendor-badge="{vendor}" class="([^"]+)"', body)
@@ -137,8 +137,8 @@ class TestHardwareMarkup:
             assert UI[key][lang] in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.15"
-        assert "/static/js/hardware.js?v=0.6.15" in client.get("/hardware?lang=en").text
+        assert web.ASSET_VERSION == "0.6.16"
+        assert "/static/js/hardware.js?v=0.6.16" in client.get("/hardware?lang=en").text
 
 
 class TestI18n:

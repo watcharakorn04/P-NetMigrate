@@ -235,6 +235,8 @@
     $("topo-sum-findings").textContent = String(findings(res));
   }
 
+  // Full advisory text per vendor (Copy / Download always use it); the quick filter only narrows what is shown.
+  var advFull = { cisco_ios_xe: "", huawei_vrp: "" };
   function renderAdvisory() {
     if (!result) return;
     var d = result.devices[parseInt($("adv-device").value || "0", 10)], level = parseInt($("adv-level").value, 10);
@@ -242,7 +244,28 @@
     ["cisco_ios_xe", "huawei_vrp"].forEach(function (v) {
       var lines = [];
       for (var lv = 1; lv <= level; lv++) lines = lines.concat(d.advisory[String(lv)][v]);
-      $("adv-" + v).textContent = lines.join("\n");
+      advFull[v] = lines.join("\n");
+    });
+    applyAdvFilter();
+  }
+  // Quick filter across both vendor configs: every term must appear in the line (case-insensitive).
+  function applyAdvFilter() {
+    var box = $("adv-filter");
+    var terms = String((box && box.value) || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    ["cisco_ios_xe", "huawei_vrp"].forEach(function (v) {
+      var lines = advFull[v] ? advFull[v].split("\n") : [];
+      var count = $("adv-count-" + v);
+      if (!terms.length) {
+        $("adv-" + v).textContent = advFull[v];
+        if (count) count.textContent = "";
+        return;
+      }
+      var hits = lines.filter(function (line) {
+        var low = line.toLowerCase();
+        return terms.every(function (t) { return low.indexOf(t) !== -1; });
+      });
+      $("adv-" + v).textContent = hits.length ? hits.join("\n") : (T.adv_filter_none || "");
+      if (count) count.textContent = fmt(T.adv_filter_count || "{shown} / {total}", { shown: hits.length, total: lines.length });
     });
   }
 
@@ -283,6 +306,7 @@
     var sel = $("adv-device"); sel.replaceChildren();
     res.devices.forEach(function (d, i) { var o = el("option", null, d.name); o.value = i; sel.appendChild(o); });
     $("topo-ai-out").classList.add("hidden");
+    $("topo-ai-copy").disabled = true;
     renderAdvisory();
     var errs = res.errors.map(function (e) { return e.name + ": " + T.topo_vendor_unknown; })
       .concat((res.skipped || []).map(function (s) { return s.filename + ": " + s.reason; }));
@@ -330,21 +354,34 @@
       .then(function (r) {
         $("topo-ai-out").classList.remove("hidden");
         $("topo-ai-text").textContent = r.text || (r.available ? T.topo_ai_failed : T.topo_ai_off);
+        $("topo-ai-copy").disabled = !r.text;
       })
       .catch(function (e) { $("topo-error").textContent = e.message; })
       .finally(function () { $("topo-ai").disabled = false; });
   });
 
+  // Copy the AI explanation (labelled "AI, review before use" on the page; the text was sanitized server-side).
+  $("topo-ai-copy").addEventListener("click", function () {
+    var text = $("topo-ai-out").classList.contains("hidden") ? "" : $("topo-ai-text").textContent;
+    if (!text) { if (window.showToast) window.showToast(T.topo_ai_copy_empty, "info"); return; }
+    NM.copy(text);
+  });
+
+  var advFilter = $("adv-filter");
+  if (advFilter) advFilter.addEventListener("input", applyAdvFilter);
   $("adv-device").addEventListener("change", renderAdvisory);
   $("adv-level").addEventListener("change", renderAdvisory);
   document.querySelectorAll("[data-adv-copy]").forEach(function (b) {
-    b.addEventListener("click", function () { NM.copy($("adv-" + b.getAttribute("data-adv-copy")).textContent, b); });
+    b.addEventListener("click", function () {
+      var v = b.getAttribute("data-adv-copy");
+      NM.copy(advFull[v] || $("adv-" + v).textContent, b);
+    });
   });
   document.querySelectorAll("[data-adv-download]").forEach(function (b) {
     b.addEventListener("click", function () {
       var v = b.getAttribute("data-adv-download"), d = result && result.devices[parseInt($("adv-device").value || "0", 10)];
       if (!d) return;
-      NM.download("advisory-" + d.name + "-L" + $("adv-level").value + "-" + (v === "cisco_ios_xe" ? "cisco" : "huawei") + ".txt", $("adv-" + v).textContent);
+      NM.download("advisory-" + d.name + "-L" + $("adv-level").value + "-" + (v === "cisco_ios_xe" ? "cisco" : "huawei") + ".txt", advFull[v] || $("adv-" + v).textContent);
     });
   });
   renderQueue();
