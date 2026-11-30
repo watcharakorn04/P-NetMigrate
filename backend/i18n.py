@@ -190,6 +190,80 @@ UI: dict[str, dict[str, str]] = {
         "th": "ทุกบรรทัดมีป้ายบอกที่มา • บรรทัดจาก AI ต้องตรวจสอบก่อนใช้ • ไม่มีการส่งรหัสผ่านออกนอกระบบ",
         "en": "Every line carries a provenance label • AI lines need review • Credentials never leave the system",
     },
+    # batch workspace (module 2): sample batch, summary strip, per-file preview
+    "batch_sample": {"th": "โหลดชุดไฟล์ตัวอย่าง", "en": "Load sample batch"},
+    "batch_sample_tip": {
+        "th": "เพิ่มคอนฟิกตัวอย่าง 3 ไฟล์เข้าคิว (Cisco IOS-XE 2 ไฟล์, Huawei VRP 1 ไฟล์ — ค่าสมมติสำหรับแล็บ)",
+        "en": "Queue 3 demo configs (2 Cisco IOS-XE, 1 Huawei VRP — fictional lab values)",
+    },
+    "batch_sample_failed": {"th": "โหลดชุดไฟล์ตัวอย่างไม่สำเร็จ", "en": "Could not load the sample batch"},
+    "batch_sum_files": {"th": "ไฟล์ที่เสร็จ / ทั้งหมด", "en": "Files completed"},
+    "batch_sum_files_tip": {
+        "th": "จำนวนรายการในคิวที่ประมวลผลเสร็จแล้ว เทียบกับทั้งหมด",
+        "en": "Queued items processed so far, out of the total",
+    },
+    "batch_sum_coverage": {"th": "กฎครอบคลุมเฉลี่ย", "en": "Avg. rule coverage"},
+    "batch_sum_coverage_tip": {
+        "th": "ค่าเฉลี่ยเปอร์เซ็นต์ที่กฎครอบคลุมของไฟล์ที่แปลงสำเร็จ",
+        "en": "Mean pre-scan rule coverage of the converted files",
+    },
+    "batch_sum_ai": {"th": "บรรทัดจาก AI (ต้องตรวจสอบ)", "en": "AI lines (Review Required)"},
+    "batch_sum_ai_tip": {
+        "th": "จำนวนบรรทัด \"มาจาก AI ต้องตรวจสอบก่อนใช้\" รวมทุกไฟล์ — ไม่ถูกส่งไปอุปกรณ์",
+        "en": "Total AI-generated lines across all files — never deployed until reviewed",
+    },
+    "batch_sum_secrets": {"th": "ตัดข้อมูลลับออก", "en": "Secrets stripped"},
+    "batch_sum_secrets_tip": {
+        "th": "จำนวนบรรทัดข้อมูลลับ (รหัสผ่าน คีย์ community) ที่ถูกตัดออกรวมทุกไฟล์",
+        "en": "Credential lines (passwords, keys, communities) removed across all files",
+    },
+    "batch_sum_attention": {"th": "ไฟล์ที่มีคำเตือน / แปลงไม่ได้", "en": "Files with warnings / unconverted"},
+    "batch_sum_attention_tip": {
+        "th": "จำนวนไฟล์ที่มีคำเตือนหรือมีบรรทัด \"แปลงไม่ได้\" อย่างน้อยหนึ่งบรรทัด",
+        "en": "Files with at least one warning or one unconverted line",
+    },
+    "batch_preview": {"th": "ดูตัวอย่าง", "en": "Preview"},
+    "batch_preview_hide": {"th": "ซ่อน", "en": "Hide"},
+    "batch_preview_tip": {
+        "th": "ตรวจผลลัพธ์ของไฟล์นี้พร้อมป้ายที่มา โดยไม่ต้องดาวน์โหลด",
+        "en": "Inspect this file's output with provenance badges, without downloading",
+    },
+    "batch_preview_loading": {"th": "กำลังโหลด…", "en": "Loading…"},
+    "batch_readd": {
+        "th": "กู้คืนคิวแล้ว แต่ไม่มีไฟล์ต้นฉบับในหน้านี้ กรุณาเพิ่มไฟล์อีกครั้งเพื่อแปลง",
+        "en": "Restored from the previous visit without its file. Add the file again to convert it",
+    },
+    "batch_view_tip": {
+        "th": "เปิดรายการในประวัติในแท็บใหม่ คิวนี้ยังอยู่",
+        "en": "Open the history record in a new tab; this queue stays as it is",
+    },
+    # ---- Device Inventory workspace (summary strip, sample devices, Deploy shortcut)
+    "inv_sum_total": {"th": "อุปกรณ์ทั้งหมด", "en": "Total devices"},
+    "inv_sum_total_tip": {
+        "th": "จำนวนอุปกรณ์ทั้งหมดในทะเบียน (ไม่ขึ้นกับตัวกรอง)",
+        "en": "Every device in the register (ignores the search filters)",
+    },
+    "inv_sum_cisco": {"th": "อุปกรณ์ Cisco IOS-XE", "en": "Cisco IOS-XE devices"},
+    "inv_sum_huawei": {"th": "อุปกรณ์ Huawei VRP", "en": "Huawei VRP devices"},
+    "inv_sum_active": {"th": "ใช้งานอยู่", "en": "Active"},
+    "inv_sum_active_tip": {"th": "อุปกรณ์ที่มีสถานะ ใช้งาน", "en": "Devices whose status is Active"},
+    "inv_sample": {"th": "โหลดอุปกรณ์ตัวอย่าง", "en": "Load sample devices"},
+    "inv_sample_tip": {
+        "th": "เพิ่มอุปกรณ์แล็บสมมติ 4 เครื่อง (IP ช่วง 192.0.2.0/24 สำหรับเอกสาร) ข้ามชื่อที่มีอยู่แล้ว",
+        "en": "Add 4 fictional lab devices (documentation range 192.0.2.0/24); names already registered are skipped",
+    },
+    "inv_sample_added": {"th": "เพิ่มอุปกรณ์ตัวอย่างแล้ว", "en": "Sample devices added"},
+    "inv_sample_skipped": {"th": "ข้าม (มีอยู่แล้ว)", "en": "skipped (already registered)"},
+    "inv_sample_failed": {"th": "เพิ่มอุปกรณ์ตัวอย่างไม่สำเร็จ", "en": "Could not add the sample devices"},
+    "inv_model_unlisted": {
+        "th": "รุ่นที่ไม่มีในรายการ: เลือก “ไม่ระบุรุ่น” แล้วจดชื่อรุ่นไว้ในช่องสถานที่หรือรุ่น OS ได้ (การตรวจฮาร์ดแวร์ใช้ได้กับรุ่นในแค็ตตาล็อกเท่านั้น)",
+        "en": "Model not listed? Pick “No model set” and note it under Location or OS version (the hardware check only knows catalogue models)",
+    },
+    "inv_deploy": {"th": "ส่งคำสั่ง", "en": "Deploy"},
+    "inv_deploy_tip": {
+        "th": "ไปหน้าส่งคำสั่งโดยเลือกอุปกรณ์นี้ไว้ให้ (เริ่มที่โหมดจำลอง)",
+        "en": "Open Deployment with this device pre-selected (starts in simulation)",
+    },
 }
 
 

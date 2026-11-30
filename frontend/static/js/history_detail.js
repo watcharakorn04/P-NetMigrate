@@ -39,29 +39,63 @@
     $("dt-right-head").textContent = T.diff_after + " — " + VENDOR[r.target_vendor];
   }
 
+  // Line-by-line rows match the Single Conversion view: one line per row. Commands keep their
+  // indentation on one line (whitespace-pre; a long one scrolls inside its cell), comments/advisories
+  // are cut with an ellipsis (full text on hover) and a click on them expands the text.
+  var CODE_LINE = "whitespace-pre";
+  var CODE_COMPACT = "truncate whitespace-pre";
+  var CODE_WRAP = "whitespace-pre-wrap break-all";
+  var COMMENT_RE = /^\s*[!#]/;
+  var CELL_SCROLL = "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
+  function codeCell(text, comment, extra) {
+    // commands keep their full width (min-w-fit) so the cell scrolls instead of clipping them
+    var cls = "flex-1 " + (comment ? "min-w-0 " + CODE_COMPACT + " max-w-[44rem]" : "min-w-fit " + CODE_LINE) + (extra ? " " + extra : "");
+    var pre = el("pre", cls, text || " ");
+    if (comment && text) { pre.title = text; pre.setAttribute("data-compact", "1"); }
+    return pre;
+  }
+
+  function toggleCompact(pre) {
+    var expanded = pre.getAttribute("data-expanded") === "1";
+    if (!expanded && pre.scrollWidth <= pre.clientWidth) return;   // nothing hidden
+    CODE_COMPACT.split(" ").forEach(function (c) { pre.classList.toggle(c, expanded); });
+    CODE_WRAP.split(" ").forEach(function (c) { pre.classList.toggle(c, !expanded); });
+    pre.setAttribute("data-expanded", expanded ? "0" : "1");
+  }
+
   function renderAligned() {
     var box = $("dt-aligned"), hide = $("dt-only-changed").checked;
     box.replaceChildren();
+    // Same split as the Single Conversion Line-by-Line view: full-width rows, two equal
+    // 50% / 50% columns (grid-cols-2 = minmax(0, 1fr) each, both min-w-0). A command longer
+    // than its half scrolls sideways inside its own cell (CELL_SCROLL, scrollbar hidden so the
+    // row stays one line high) instead of widening the other column or being clipped.
+    var inner = el("div", "w-full min-w-0");
     aligned.forEach(function (row) {
       if (hide && !row.source.trim() && !row.outputs.length) return;
-      var wrap = el("div", "grid grid-cols-2 border-b border-slate-100 dark:border-slate-800/60");
-      var left = el("div", "flex gap-2 px-2");
-      left.appendChild(el("span", "w-8 shrink-0 select-none text-right text-slate-400", row.no || ""));
-      left.appendChild(el("pre", "min-w-0 flex-1 whitespace-pre-wrap break-all", row.source || " "));
+      var wrap = el("div", "grid w-full grid-cols-2 border-b border-slate-100 hover:bg-slate-100/70 dark:border-slate-800/60 dark:hover:bg-slate-800/50");
+      var left = el("div", "flex min-h-6 min-w-0 items-start gap-2 px-2 " + CELL_SCROLL);
+      left.appendChild(el("span", "w-8 shrink-0 select-none text-right tabular-nums text-slate-400", row.no || ""));
+      left.appendChild(codeCell(row.source, COMMENT_RE.test(row.source || "")));
       wrap.appendChild(left);
-      var right = el("div", "border-l border-slate-200 dark:border-slate-800");
-      if (!row.outputs.length) right.appendChild(el("div", "px-2 text-slate-300 dark:text-slate-600", " "));
+      var right = el("div", "min-w-0 border-l border-slate-200 dark:border-slate-800 " + CELL_SCROLL);
+      if (!row.outputs.length) right.appendChild(el("div", "min-h-6 px-2 text-slate-300 dark:text-slate-600", " "));
       row.outputs.forEach(function (line) {
-        var r = el("div", "flex items-start gap-2 border-l-4 pl-2 pr-2 " + STRIPE[line.provenance] + " " + (TINT[line.provenance] || ""));
-        var badge = el("span", "nm-chip mt-0.5 shrink-0 " + NM.BADGE[line.provenance], line.label);
+        var r = el("div", "flex min-h-6 items-start gap-2 border-l-4 pl-2 pr-2 " + STRIPE[line.provenance] + " " + (TINT[line.provenance] || ""));
+        // fixed minimum width keeps the code column aligned; never truncated, so the longest
+        // label ("AI-generated (Review Required)") is always shown in full
+        var badge = el("span", "my-0.5 inline-flex min-w-[12.5rem] shrink-0 justify-center whitespace-nowrap rounded px-1.5 font-sans text-[11px] font-medium leading-5 ring-1 ring-inset " + NM.BADGE[line.provenance], line.label);
+        badge.title = line.label;
         r.appendChild(badge);
-        r.appendChild(el("pre", "min-w-0 flex-1 whitespace-pre-wrap break-all " + (line.is_comment ? "text-slate-500 dark:text-slate-400" : ""), line.text || " "));
-        if (line.warning) { var w = el("span", "mt-1 cursor-help text-amber-500", "⚠"); w.title = line.warning; r.appendChild(w); }
+        r.appendChild(codeCell(line.text, line.is_comment, line.is_comment ? "text-slate-500 dark:text-slate-400" : ""));
+        if (line.warning) { var w = el("span", "shrink-0 cursor-help text-amber-500", "⚠"); w.title = line.warning; r.appendChild(w); }
         right.appendChild(r);
       });
       wrap.appendChild(right);
-      box.appendChild(wrap);
+      inner.appendChild(wrap);
     });
+    box.appendChild(inner);
   }
 
   function renderCompare(res, otherId) {
@@ -85,6 +119,11 @@
   NM.api("/api/history/" + id + "?lang=" + (window.NM_LANG || "en")).then(function (r) { record = r; renderMeta(r); });
   NM.api("/api/history/" + id + "/diff?lang=" + (window.NM_LANG || "en")).then(function (d) { aligned = d.rows; renderAligned(); });
   $("dt-only-changed").addEventListener("change", renderAligned);
+  $("dt-aligned").addEventListener("click", function (e) {
+    var sel = window.getSelection && String(window.getSelection());
+    var pre = !sel && e.target && typeof e.target.closest === "function" ? e.target.closest("pre[data-compact]") : null;
+    if (pre) toggleCompact(pre);
+  });
   $("dt-copy").addEventListener("click", function () { if (record) NM.copy(record.output_text, $("dt-copy")); });
   $("dt-delete").addEventListener("click", function () {
     if (!confirm(T.confirm_delete)) return;

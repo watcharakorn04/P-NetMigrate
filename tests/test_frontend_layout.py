@@ -163,8 +163,8 @@ class TestAlignedComparisonView:
     """Line-by-Line (source order 1..N, one shared scrollbar) ⇄ Final Output (reordered target config)."""
 
     def test_asset_version_bumped(self, client):
-        assert web.ASSET_VERSION == "0.5.9"
-        assert "/static/js/convert.js?v=0.5.9" in client.get("/?lang=en").text
+        assert web.ASSET_VERSION == "0.6.5"
+        assert "/static/js/convert.js?v=0.6.5" in client.get("/?lang=en").text
 
     @pytest.mark.parametrize("lang,align,final", [("en", "Line-by-Line", "Final Output"),
                                                   ("th", "เทียบทีละบรรทัด", "ผลลัพธ์สุดท้าย")])
@@ -352,3 +352,55 @@ class TestAlignedViewBehaviour:
         tag = html[html.index('id="result-lines"'):]
         tag = tag[:tag.index(">")]
         assert "overflow-x-auto" in tag and 'data-view-pane="final"' in tag
+
+
+HISTORY_DETAIL_JS = FRONTEND / "static" / "js" / "history_detail.js"
+
+
+class TestHistoryDetailLineByLine:
+    """History Detail before/after view matches the Single Conversion Line-by-Line styling."""
+
+    def _aligned(self):
+        js = HISTORY_DETAIL_JS.read_text(encoding="utf-8")
+        return js, js[js.index("function renderAligned"):js.index("function renderCompare")]
+
+    def test_ai_badge_never_clipped(self):
+        _, body = self._aligned()
+        badge = body[body.index("var badge = el("):]
+        badge = badge[:badge.index("NM.BADGE[line.provenance]")]
+        assert "min-w-[12.5rem]" in badge and "whitespace-nowrap" in badge
+        assert "truncate" not in badge and "nm-chip" not in badge
+
+    def test_rows_stay_single_line(self):
+        js, body = self._aligned()
+        assert "whitespace-pre-wrap" not in body and "break-all" not in body
+        assert 'var CODE_LINE = "whitespace-pre"' in js
+        assert 'var CODE_COMPACT = "truncate whitespace-pre"' in js
+        cell = js[js.index("function codeCell"):js.index("function toggleCompact")]
+        assert "CODE_LINE" in cell and "CODE_COMPACT" in cell and "data-compact" in cell and "pre.title = text" in cell
+        assert body.count("codeCell(") == 2   # source and converted cells
+        # equal 50% / 50% split like Single Conversion: full-width rows, both columns min-w-0,
+        # each cell scrolls sideways itself, so short commands on the right are never clipped
+        assert "w-max" not in body
+        assert '"grid w-full grid-cols-2 ' in body
+        assert body.count("min-w-0") >= 2 and body.count("+ CELL_SCROLL)") == 2
+        assert 'var CELL_SCROLL = "overflow-x-auto' in js
+        assert '"min-w-fit " + CODE_LINE' in cell     # commands keep their full width
+        assert "min-w-[12.5rem] shrink-0" in body     # provenance badge never clipped
+
+    def test_long_comments_expand_on_click(self):
+        js, _ = self._aligned()
+        handler = js[js.index('$("dt-aligned").addEventListener("click"'):]
+        assert 'closest("pre[data-compact]")' in handler and "toggleCompact(pre)" in handler
+
+    def test_scroll_container_and_ids_kept(self, client):
+        html = (TEMPLATES / "history_detail.html").read_text(encoding="utf-8")
+        tag = html[html.index('id="dt-aligned"'):]
+        tag = tag[:tag.index(">")]
+        assert "overflow-x-auto" in tag and "max-h-[40rem]" in tag
+        for id_ in ("detail-root", "dt-name", "dt-meta", "dt-copy", "dt-delete", "dt-stats", "dt-notices", "dt-warnings",
+                    "dt-warn-count", "dt-warn-list", "dt-only-changed", "dt-left-head", "dt-right-head", "dt-aligned",
+                    "dt-other", "dt-compare", "dt-compare-summary", "dt-compare-rows"):
+            assert html.count(f'id="{id_}"') == 1, id_
+        assert 'data-conversion-id="{{ conversion_id }}"' in html
+        assert "/static/js/history_detail.js?v={{ asset_v }}" in html

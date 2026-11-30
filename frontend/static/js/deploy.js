@@ -40,6 +40,8 @@
       res.items.forEach(function (d) {
         var o = el("option", null, d.name + " · " + d.ip + ":" + d.ssh_port + (d.location ? " · " + d.location : "")); o.value = d.id; sel.appendChild(o);
       });
+      var preDev = $("deploy-root").getAttribute("data-preselect-device");
+      if (preDev) sel.value = preDev;   // stays "" when the device's vendor does not match the plan
     });
   }
 
@@ -167,6 +169,11 @@
 
   $("dep-log-q").addEventListener("input", renderLog);
   document.querySelectorAll("[data-level]").forEach(function (c) { c.addEventListener("change", renderLog); });
+  // /deploy?device_id=N (inventory Deploy shortcut): match the pasted-text vendor to that device.
+  var preDevice = $("deploy-root").getAttribute("data-preselect-device");
+  if (preDevice) {
+    NM.api("/api/devices/" + preDevice).then(function (d) { $("dep-vendor").value = d.vendor; }).catch(function () {});
+  }
   loadConversions();
   loadHistory();
 })();

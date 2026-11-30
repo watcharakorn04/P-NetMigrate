@@ -55,8 +55,10 @@ def _plan_for(req: PlanRequest, db: Database) -> deploy.DeployPlan:
 @router.get("/deploy", response_class=HTMLResponse)
 def deploy_page(request: Request, settings: Settings = Depends(get_settings)) -> Response:
     conversion = request.query_params.get("conversion")
+    device = request.query_params.get("device_id")  # Deploy shortcut from the inventory table
     return render_page(request, "deploy.html", "nav_m4", settings,
-                       preselect=int(conversion) if conversion and conversion.isdigit() else None)
+                       preselect=int(conversion) if conversion and conversion.isdigit() else None,
+                       preselect_device=int(device) if device and device.isdigit() else None)
 
 
 @router.post("/api/deploy/plan")

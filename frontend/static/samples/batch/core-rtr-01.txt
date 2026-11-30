@@ -1,0 +1,50 @@
+! NetMigrate demo batch — Cisco IOS-XE core router (fictional lab values)
+hostname CORE-RTR-01
+ip domain name lab.local
+enable secret 0 DEMO-ONLY-NOT-A-REAL-SECRET
+!
+ip access-list standard MGMT-ONLY
+ permit 10.99.0.0 0.0.0.255
+!
+ip access-list extended EDGE-IN
+ permit tcp any host 10.10.10.10 eq 443
+ permit ospf any any
+ deny ip any any
+!
+interface Loopback0
+ ip address 1.1.1.1 255.255.255.255
+!
+interface GigabitEthernet0/0/0
+ description Link-to-ISP
+ ip address 203.0.113.2 255.255.255.252
+ ip access-group EDGE-IN in
+ no shutdown
+!
+interface GigabitEthernet0/0/1
+ description Link-to-DIST
+ ip address 10.0.12.1 255.255.255.252
+ ip ospf network point-to-point
+ no shutdown
+!
+router ospf 1
+ router-id 1.1.1.1
+ passive-interface Loopback0
+ network 1.1.1.1 0.0.0.0 area 0
+ network 10.0.12.0 0.0.0.3 area 0
+ default-information originate
+!
+router bgp 65001
+ bgp log-neighbor-changes
+ neighbor 203.0.113.1 remote-as 64500
+ network 1.1.1.1 mask 255.255.255.255
+!
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+ntp server 10.9.9.1
+logging host 10.9.9.2
+!
+line vty 0 4
+ access-class MGMT-ONLY in
+ login local
+ transport input ssh
+!
+end
