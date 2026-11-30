@@ -163,8 +163,8 @@ class TestAlignedComparisonView:
     """Line-by-Line (source order 1..N, one shared scrollbar) ⇄ Final Output (reordered target config)."""
 
     def test_asset_version_bumped(self, client):
-        assert web.ASSET_VERSION == "0.5.7"
-        assert "/static/js/convert.js?v=0.5.7" in client.get("/?lang=en").text
+        assert web.ASSET_VERSION == "0.5.9"
+        assert "/static/js/convert.js?v=0.5.9" in client.get("/?lang=en").text
 
     @pytest.mark.parametrize("lang,align,final", [("en", "Line-by-Line", "Final Output"),
                                                   ("th", "เทียบทีละบรรทัด", "ผลลัพธ์สุดท้าย")])
@@ -281,3 +281,74 @@ class TestAlignedViewBehaviour:
     def test_switching_back_to_line_by_line_collapses_again(self):
         r = self._run("realign")
         assert r["view"] == "align" and r["sourceHidden"] and r["resultSpan"]
+
+    def test_ai_only_bulk_block_redistributed_to_source_lines(self):
+        """AI Only tags every AI line with src_line 4; Line-by-Line spreads them back by matching."""
+        r = self._run("bulk")
+        right = {x["left"]: x["right"] for x in r["rows"]}
+        chips = {x["left"]: x["chip"] for x in r["rows"]}
+        assert right["enable"] == ["system-view"]  # unmatched leading line stays on the tagged row
+        assert right["hostname SW1"] == ["sysname SW1"]
+        assert right["vlan 10"] == ["vlan 10"]
+        assert right[" name USERS"] == [" description USERS", "quit"]
+        assert right["interface Vlan1"] == ["interface Vlanif1"]
+        assert right[" ip address 10.0.0.1 255.255.255.0"] == [" ip address 10.0.0.1 255.255.255.0"]
+        assert right[" no shutdown"] == [" undo shutdown", "quit"]
+        assert right["interface GigabitEthernet0/1"] == ["interface GigabitEthernet0/1"]
+        assert right[" switchport mode access"] == [" port link-type access"]
+        assert right[" switchport access vlan 10"] == [" port default vlan 10"]
+        assert right[" shutdown"] == [" shutdown"]
+        assert right[" exit"] == ["quit"]
+        assert right["ip route 0.0.0.0 0.0.0.0 10.0.0.254"] == ["ip route-static 0.0.0.0 0.0.0.0 10.0.0.254"]
+        assert right["end"] == ["return"]
+        # no command row is left as an empty "Mapped" chip after the tagged line
+        assert [k for k, c in chips.items() if c == "Mapped"] == ["configure terminal"]
+        # every AI line shown exactly once; Final Output keeps all 16 lines in backend order
+        assert sum(len(x["right"]) for x in r["rows"]) == 16 and r["finalTexts"] == 16
+
+    def test_aligned_badge_never_truncated(self):
+        js = CONVERT_JS.read_text(encoding="utf-8")
+        body = js[js.index("function outputCell"):js.index("function placeholderCell")]
+        badge = body[body.index('el("span"'):body.index("BADGE[line.provenance]")]
+        assert "truncate" not in badge and "whitespace-nowrap" in badge and "min-w-[12.5rem]" in badge
+
+    def test_ai_only_bulk_block_continues_past_system_rows(self):
+        """System-generated advisories tagged mid-file (6, 11) no longer end the bulk AI window."""
+        r = self._run("bulk-sys")
+        right = {x["left"]: x["right"] for x in r["rows"]}
+        assert right["enable secret 5 XXXX"] == ["# ADVISORY enable"]
+        assert right["username admin privilege 15 secret 5 XXXX"] == ["# ADVISORY user"]
+        assert right["hostname SW1"] == ["sysname SW1"]
+        assert right[" name USERS"] == [" description USERS", "quit"]
+        assert right["interface GigabitEthernet0/1"] == ["interface GigabitEthernet0/1"]
+        assert right[" switchport mode access"] == [" port link-type access"]
+        assert right[" switchport access vlan 10"] == [" port default vlan 10"]
+        assert right[" exit"] == ["quit"]
+        assert right["ip route 0.0.0.0 0.0.0.0 10.0.0.254"] == ["ip route-static 0.0.0.0 0.0.0.0 10.0.0.254"]
+        assert right["end"] == ["return"]
+        assert sum(len(x["right"]) for x in r["rows"]) == 13
+
+    def test_final_output_gutter_uses_matched_source_line(self):
+        """Final Output keeps backend order and text, but data-src-line / gutter show the true line."""
+        r = self._run("bulk-sys")
+        rows = r["finalRows"]
+        assert [x["text"] for x in rows] == r["copyText"].split("\n")
+        got = {x["text"]: (x["src"], x["num"]) for x in rows}
+        assert got["# ADVISORY enable"] == ("6", "6")
+        assert got["system-view"] == ("4", "4")
+        assert got["sysname SW1"] == ("5", "5")
+        assert got["# ADVISORY user"] == ("11", "11")
+        assert got["interface GigabitEthernet0/1"] == ("12", "12")
+        assert got[" port default vlan 10"] == ("14", "14")
+        assert got["ip route-static 0.0.0.0 0.0.0.0 10.0.0.254"] == ("16", "16")
+        assert got["return"] == ("17", "17")
+
+    def test_final_output_lines_stay_single_line(self):
+        js = CONVERT_JS.read_text(encoding="utf-8")
+        body = js[js.index("function renderLines"):js.index("function renderLegend")]
+        assert "CODE_LINE" in body and "CODE_WRAP" not in body
+        assert 'var CODE_LINE = "whitespace-pre"' in js
+        html = (CONVERT_JS.parents[2] / "templates" / "convert_single.html").read_text(encoding="utf-8")
+        tag = html[html.index('id="result-lines"'):]
+        tag = tag[:tag.index(">")]
+        assert "overflow-x-auto" in tag and 'data-view-pane="final"' in tag

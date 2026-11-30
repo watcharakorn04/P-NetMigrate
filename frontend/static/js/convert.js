@@ -276,6 +276,7 @@
 
   var CODE_COMPACT = "truncate whitespace-pre";
   var CODE_WRAP = "whitespace-pre-wrap break-all";
+  var CODE_LINE = "whitespace-pre";   // Final Output commands: one line, indentation kept; #result-lines scrolls sideways
 
   // Toggle a compact (truncated) explanation line between one line and its full text.
   function toggleCompact(pre) {
@@ -291,15 +292,18 @@
     var r = lastResult, box = $("result-lines"), showLabels = $("show-labels").checked;
     box.replaceChildren();
     syncLine = 0;
+    var display = alignment().display;
     r.lines.forEach(function (line) {
+      // bulk-tagged AI lines show the source line they were matched to (display only)
+      var srcNo = display.get(line) || line.source_line;
       var row = el("div", "group flex min-h-5 items-start gap-3 border-l-4 pl-2 pr-4 " + STRIPE[line.provenance] + " " + (ROW_TINT[line.provenance] || "") +
-        " hover:bg-slate-100/70 dark:hover:bg-slate-800/50" + (line.source_line ? " cursor-pointer" : ""));
+        " hover:bg-slate-100/70 dark:hover:bg-slate-800/50" + (srcNo ? " cursor-pointer" : ""));
       var num = el("span", "w-9 shrink-0 select-none text-right text-xs leading-5 tabular-nums " +
-        (line.source_line ? "text-teal-600 group-hover:font-semibold dark:text-teal-400" : "text-slate-300 dark:text-slate-600"),
-        line.source_line || "·");
-      if (line.source_line) {
-        row.setAttribute("data-src-line", String(line.source_line));
-        num.title = T.jump_to_source ? T.jump_to_source + " " + line.source_line : String(line.source_line);
+        (srcNo ? "text-teal-600 group-hover:font-semibold dark:text-teal-400" : "text-slate-300 dark:text-slate-600"),
+        srcNo || "·");
+      if (srcNo) {
+        row.setAttribute("data-src-line", String(srcNo));
+        num.title = T.jump_to_source ? T.jump_to_source + " " + srcNo : String(srcNo);
       }
       row.appendChild(num);
       if (showLabels) {
@@ -311,7 +315,7 @@
       // Comments / explanations (and unconverted / not-needed lines) are cut to one line
       // with an ellipsis; the full text is on hover and a click on the text expands it.
       var compact = line.is_comment || line.provenance === "UNCONVERTED" || line.provenance === "NOT_NEEDED";
-      var code = el("pre", "min-w-0 flex-1 " + (compact ? CODE_COMPACT : CODE_WRAP) +
+      var code = el("pre", "min-w-0 flex-1 " + (compact ? CODE_COMPACT : CODE_LINE) +
         (line.is_comment ? " text-slate-500 dark:text-slate-400" : ""), line.text || " ");
       if (compact && line.text) {
         code.title = line.text;
@@ -397,6 +401,7 @@
 
   function renderResult(r) {
     lastResult = r;
+    lastAlign = null;
     $("result-empty").classList.add("hidden");
     var panel = $("prescan-panel");
     if (panel) panel.open = false;  // the drawer overlays the result; get it out of the way
@@ -452,9 +457,20 @@
   function srcRow(target) {
     return target && typeof target.closest === "function" ? target.closest("[data-src-line]") : null;
   }
+  // Alignment of lastResult against the source it was converted from, computed once per result
+  // and shared by Line-by-Line (rows) and Final Output (gutter numbers / data-src-line).
+  var lastAlign = null;
+  function alignment() {
+    if (!lastAlign) {
+      var text = lastRequest ? lastRequest.text : "";
+      lastAlign = alignRows(lastResult, text ? text.split(/\r?\n/) : []);
+    }
+    return lastAlign;
+  }
   function alignRows(r, sourceLines) {
-    var buckets = {}, pre = [], pending = [], lastSrc = 0, max = sourceLines.length;
-    r.lines.forEach(function (line) {
+    var buckets = {}, pre = [], pending = [], lastSrc = 0, max = sourceLines.length, order = new Map(), display = new Map();
+    r.lines.forEach(function (line, i) {
+      order.set(line, i);
       var src = line.source_line;
       if (!src) { pending.push(line); return; }
       if (pending.length) {
@@ -467,7 +483,122 @@
       if (src > max) max = src;
     });
     if (!lastSrc) { pre = pending; pending = []; }
-    return { buckets: buckets, pre: pre, post: pending, count: max };
+    redistributeBulkAi(buckets, sourceLines, order, display);
+    return { buckets: buckets, pre: pre, post: pending, count: max, display: display };
+  }
+
+  // ---- AI bulk blocks: AI Only (and large hybrid AI blocks) tag a whole translated block with
+  // the block's first source line. Spread those AI lines back over the source lines that have
+  // no output of their own, by matching headers, interface names, VLAN IDs, hostnames, IPs and
+  // keywords in sequential order. Display only: Final Output / Copy / Download are untouched.
+  var BULK_AI_LINES = 4;      // more AI lines than this on one source line = a bulk-tagged block
+  var MATCH_MIN = 3;          // a line needs at least this score to move to another source row
+  var MATCH_WINDOW = 80;      // how far ahead (in candidate rows) a line may look for its source
+  var EXIT_LINE = /^\s*(exit|quit)\s*$/i;
+  var CANON_WORD = {
+    sysname: "hostname", undo: "no", quit: "exit", "return": "end", "route-static": "route", "user-interface": "line",
+    "snmp-agent": "snmp-server", "info-center": "logging", "link-type": "mode", header: "banner",
+    "port-group": "range", "ip-address": "address"
+  };
+  function canonIfType(t) {
+    t = t.toLowerCase();
+    if (/^vlan/.test(t)) return "vlan";
+    if (/^(port-channel|po|eth-trunk)$/.test(t)) return "agg";
+    if (/^(lo|loopback)$/.test(t)) return "lo";
+    if (/^(te|tengigabitethernet|xge|xgigabitethernet)$/.test(t)) return "x";
+    if (/^g/.test(t)) return "g";
+    if (/^(fa|fastethernet|eth|ethernet)$/.test(t)) return "fe";
+    return t;
+  }
+  // token -> weight. Tokens with a digit (IDs, IPs, interface numbers) are distinctive.
+  function matchTokens(text) {
+    var toks = {}, words = String(text || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    function add(t, w) { if (t && (!toks[t] || toks[t] < w)) toks[t] = w; }
+    words.forEach(function (w, i) {
+      w = w.replace(/^["'(]+|["'),;]+$/g, "");
+      if (!w) return;
+      var iface = /^([a-z][a-z-]*?)(\d+(?:[\/.:]\d+)*)$/.exec(w);
+      if (iface) {
+        add("if:" + canonIfType(iface[1]) + iface[2], 4);
+        add("#" + iface[2], 3);
+      } else if (/\d/.test(w)) {
+        add("#" + w, /^(255\.|0\.0\.0\.0$)/.test(w) ? 1 : 3);   // masks / 0.0.0.0 are not distinctive
+      } else if (w.length > 1) {
+        add(CANON_WORD[w] || w, 1);
+      }
+      if (i === 0) add("^" + (CANON_WORD[w] || w), 2);           // same leading keyword
+    });
+    return toks;
+  }
+  function matchScore(a, b) {
+    var s = 0;
+    for (var t in a) if (Object.prototype.hasOwnProperty.call(b, t)) s += a[t];
+    return s;
+  }
+
+  // A source row whose output is only "System-generated" lines (e.g. the credential advisory of a
+  // stripped `enable secret` / `username` line) does not end a bulk AI block: AI lines may still
+  // belong to source lines after it. Untagged lines that merely follow it don't count.
+  function systemOnly(lines) {
+    return lines.every(function (l) { return l.provenance === "SYSTEM" || !l.source_line; });
+  }
+
+  // display (Map line -> source line) receives the matched source line of every moved line, so
+  // Final Output can show it in its gutter without changing the output order or exported text.
+  function redistributeBulkAi(buckets, sourceLines, order, display) {
+    var owned = Object.keys(buckets).map(Number).sort(function (x, y) { return x - y; });
+    var absorbed = {};
+    owned.forEach(function (s, k) {
+      if (absorbed[s]) return;
+      var lines = buckets[s];
+      var aiCount = lines.filter(function (l) { return l.provenance === "AI" && l.source_line === s; }).length;
+      if (aiCount <= BULK_AI_LINES) return;
+      var j = k + 1;
+      while (j < owned.length && systemOnly(buckets[owned[j]])) j++;
+      var end = j < owned.length ? owned[j] : Math.max(sourceLines.length, owned[j - 1]) + 1;
+      var cands = [];
+      for (var n = s; n < end; n++) {
+        if (n === s || buckets[n] || !SEPARATOR.test(sourceLines[n - 1] || "")) cands.push(n);
+      }
+      if (cands.length < 2) return;
+      var info = cands.map(function (n) {
+        var t = sourceLines[n - 1] || "";
+        if (n !== s && buckets[n]) absorbed[n] = true;
+        return { n: n, tok: matchTokens(t), top: !/^\s/.test(t), exit: EXIT_LINE.test(t), out: [],
+                 sys: n !== s && buckets[n] ? buckets[n] : [] };
+      });
+      var cur = 0;
+      lines.forEach(function (line) {
+        // the rule output of the tagged line itself stays where it is
+        if (line.source_line === s && line.provenance !== "AI") { info[0].out.push(line); return; }
+        var target = cur;
+        if (line.provenance === "AI" && !line.is_comment && !SEPARATOR.test(line.text || "")) {
+          if (EXIT_LINE.test(line.text)) {
+            if (cur + 1 < info.length && info[cur + 1].exit) target = cur + 1;
+          } else {
+            var lt = matchTokens(line.text), top = !/^\s/.test(line.text), best = -1, bestScore = MATCH_MIN - 0.001, crossed = 0;
+            for (var j = cur; j < info.length && j <= cur + MATCH_WINDOW; j++) {
+              if (j > cur && info[j].top) crossed++;
+              var sc = matchScore(lt, info[j].tok);
+              if (!sc) continue;
+              if (info[j].top === top) sc += 1;
+              sc -= (j - cur) * 0.05 + (top ? 0 : crossed * 2);   // prefer near rows inside the same block
+              if (sc > bestScore) { bestScore = sc; best = j; }
+            }
+            if (best >= 0) target = best;
+            else if (!top && info[cur].out.length && cur + 1 < info.length && !info[cur + 1].top &&
+                     !info[cur + 1].exit && !matchScore(lt, info[cur].tok)) target = cur + 1;   // sequential order
+          }
+        }
+        cur = target;
+        info[cur].out.push(line);
+      });
+      info.forEach(function (c) {
+        c.out.forEach(function (l) { if (l.source_line && l.source_line !== c.n) display.set(l, c.n); });
+        var all = c.out.concat(c.sys).sort(function (a, b) { return order.get(a) - order.get(b); });
+        if (all.length || c.n === s) buckets[c.n] = all;
+      });
+    });
   }
 
   // One-line cell text: cut with an ellipsis, full text on hover, click expands it.
@@ -482,7 +613,9 @@
     lines.forEach(function (line) {
       var item = el("div", "flex min-h-5 items-start gap-2 border-l-4 pl-2 pr-3 " + STRIPE[line.provenance] + " " + (ROW_TINT[line.provenance] || ""));
       if (showLabels) {
-        var badge = el("span", "my-px inline-flex w-28 shrink-0 justify-center truncate rounded px-1.5 font-sans text-[11px] font-medium leading-[18px] ring-1 ring-inset xl:w-36 " + BADGE[line.provenance], line.label);
+        // fixed minimum width keeps the code column aligned; never truncated, so the longest
+        // label ("AI-generated (Review Required)") is always shown in full
+        var badge = el("span", "my-px inline-flex min-w-[12.5rem] shrink-0 justify-center whitespace-nowrap rounded px-1.5 font-sans text-[11px] font-medium leading-[18px] ring-1 ring-inset " + BADGE[line.provenance], line.label);
         badge.title = line.label;
         item.appendChild(badge);
       }
@@ -529,7 +662,7 @@
     var showLabels = $("show-labels").checked;
     var text = lastRequest ? lastRequest.text : "";
     var source = text ? text.split(/\r?\n/) : [];
-    var a = alignRows(r, source);
+    var a = alignment();
 
     var head = el("div", "sticky top-0 z-10 grid grid-cols-2 border-b border-slate-200 bg-white/95 font-sans text-[11px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 dark:text-slate-400");
     head.appendChild(el("div", "truncate border-r border-slate-200 py-1.5 pl-12 pr-3 dark:border-slate-800",

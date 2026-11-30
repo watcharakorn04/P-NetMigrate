@@ -21,7 +21,7 @@ TEMPLATES_DIR = FRONTEND_DIR / "templates"
 STATIC_DIR = FRONTEND_DIR / "static"
 LANG_COOKIE = "lang"
 # Bumped with every UI release: appended to /static URLs so browsers never run a stale script.
-ASSET_VERSION = "0.5.7"
+ASSET_VERSION = "0.5.9"
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals["asset_v"] = ASSET_VERSION

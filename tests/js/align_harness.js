@@ -2,9 +2,11 @@
 // a reordered result and prints the Line-by-Line rows as JSON:
 //   {view, finalHidden, alignHidden, sourceHidden, resultSpan, editVisible, prescanOpen, head,
 //    rows: [{src, left, right: [text...], chip}]}
-// usage: node align_harness.js <convert.js> [final|edit|clear|realign]
+// usage: node align_harness.js <convert.js> [final|edit|clear|realign|bulk|bulk-sys]
 //   final: click Final Output · edit: click Edit Source · clear: click Clear
 //   realign: Final Output, then Line-by-Line again
+//   bulk: AI Only result whose whole AI block is tagged with one source line (src 4)
+//   bulk-sys: the same, with System-generated credential advisories tagged mid-file (src 6, 11)
 const fs = require("fs");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const action = process.argv[3] || "";
@@ -66,10 +68,47 @@ const RESULT = {
   text: "system-view\nundo shutdown\nquit\nsysname R1\nreturn\nsave force", warnings: [], notices: [],
   unconverted_items: [], ai_sent_line_numbers: [], provenance_counts: {}, history_id: 0,
 };
-global.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(RESULT) });
+
+// AI Only: the backend tags every AI line with the block's first source line (4 = "enable").
+const BULK_SOURCE = [
+  "! lab switch", "", "configure terminal", "enable", "hostname SW1", "!", "vlan 10", " name USERS", "!",
+  "interface Vlan1", " ip address 10.0.0.1 255.255.255.0", " no shutdown", "!",
+  "interface GigabitEthernet0/1", " switchport mode access", " switchport access vlan 10", " shutdown", " exit",
+  "ip route 0.0.0.0 0.0.0.0 10.0.0.254", "end",
+].join("\n");
+const A = (text) => L(text, "AI", 4);
+const BULK_RESULT = {
+  source_vendor: "cisco_ios_xe", target_vendor: "huawei_vrp", requested_mode: "ai_only", effective_mode: "ai_only",
+  lines: [A("system-view"), A("sysname SW1"), A("vlan 10"), A(" description USERS"), A("quit"),
+          A("interface Vlanif1"), A(" ip address 10.0.0.1 255.255.255.0"), A(" undo shutdown"), A("quit"),
+          A("interface GigabitEthernet0/1"), A(" port link-type access"), A(" port default vlan 10"), A(" shutdown"),
+          A("quit"), A("ip route-static 0.0.0.0 0.0.0.0 10.0.0.254"), A("return")],
+  warnings: [], notices: [], unconverted_items: [], ai_sent_line_numbers: [], provenance_counts: {}, history_id: 0,
+};
+BULK_RESULT.text = BULK_RESULT.lines.map((l) => l.text).join("\n");
+
+// AI Only with stripped credential lines: their System-generated advisories carry their own
+// source line (6, 11) in the middle of the bulk AI block tagged with line 4.
+const SYS_SOURCE = [
+  "! lab switch", "", "configure terminal", "enable", "hostname SW1", "enable secret 5 XXXX", "!",
+  "vlan 10", " name USERS", "!", "username admin privilege 15 secret 5 XXXX",
+  "interface GigabitEthernet0/1", " switchport mode access", " switchport access vlan 10", " exit",
+  "ip route 0.0.0.0 0.0.0.0 10.0.0.254", "end",
+].join("\n");
+const S = (text, n) => ({ ...L(text, "SYSTEM", n), is_comment: true });
+const SYS_RESULT = {
+  source_vendor: "cisco_ios_xe", target_vendor: "huawei_vrp", requested_mode: "ai_only", effective_mode: "ai_only",
+  lines: [S("# ADVISORY enable", 6), A("system-view"), A("sysname SW1"), A("vlan 10"), A(" description USERS"), A("quit"),
+          S("# ADVISORY user", 11), A("interface GigabitEthernet0/1"), A(" port link-type access"),
+          A(" port default vlan 10"), A("quit"), A("ip route-static 0.0.0.0 0.0.0.0 10.0.0.254"), A("return")],
+  warnings: [], notices: [], unconverted_items: [], ai_sent_line_numbers: [], provenance_counts: {}, history_id: 0,
+};
+SYS_RESULT.text = SYS_RESULT.lines.map((l) => l.text).join("\n");
+const RES = action === "bulk" ? BULK_RESULT : action === "bulk-sys" ? SYS_RESULT : RESULT;
+global.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(RES) });
 
 eval(src);
-byId("editor").value = SOURCE;
+byId("editor").value = action === "bulk" ? BULK_SOURCE : action === "bulk-sys" ? SYS_SOURCE : SOURCE;
 const textOf = (n) => (n.tagName === "PRE" ? n.textContent : n.children.map(textOf).filter(Boolean).join(""));
 (async () => {
   byId("convert-btn").click();
@@ -95,7 +134,12 @@ const textOf = (n) => (n.tagName === "PRE" ? n.textContent : n.children.map(text
       return { src: r.getAttribute("data-src-line"), left: left.children[1].textContent, right: pres,
                chip: right.children.length === 1 && right.children[0].tagName === "SPAN" ? right.children[0].textContent : null };
     }),
-    copyText: RESULT.text,
+    copyText: RES.text,
+    finalTexts: byId("result-lines").children.length,
+    // Final Output rows in backend order: data-src-line, gutter number, command text
+    finalRows: byId("result-lines").children.map((r) => ({
+      src: r.getAttribute("data-src-line"), num: String(r.children[0].textContent),
+      text: r.children.filter((c) => c.tagName === "PRE").map((c) => c.textContent)[0] })),
   };
   console.log(JSON.stringify(out));
 })();
