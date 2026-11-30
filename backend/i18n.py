@@ -296,6 +296,22 @@ UI: dict[str, dict[str, str]] = {
     "dep_log_no_match": {"th": "ไม่มีบรรทัดที่ตรงกับตัวกรอง", "en": "No log lines match the filters"},
     "dep_log_levels": {"th": "กรองตามระดับ", "en": "Filter by level"},
     "dep_hist_conversion": {"th": "รายการแปลง", "en": "Conversion"},
+    # Dashboard & Audit History (module 5) upgrade
+    "history_reset": {"th": "ล้างตัวกรอง", "en": "Reset"},
+    "history_reset_tip": {
+        "th": "ล้างคำค้นหาและตั้งทิศทาง โหมดการแปลง และประเภทกลับเป็นทั้งหมด",
+        "en": "Clear the search and set direction, conversion mode and type back to All",
+    },
+    "history_deploy": {"th": "ติดตั้ง", "en": "Deploy"},
+    "history_deploy_tip": {
+        "th": "เปิดหน้าติดตั้งค่าคอนฟิกพร้อมเลือกรายการแปลงนี้ (ค่าเริ่มต้นเป็นโหมดจำลอง)",
+        "en": "Open Configuration Deployment with this conversion selected (Simulation by default)",
+    },
+    "dash_trend_total": {"th": "รวมในช่วงนี้", "en": "Total in period"},
+    "dash_chart_error": {
+        "th": "โหลดกราฟวิเคราะห์ไม่สำเร็จ ลองรีเฟรชหน้านี้",
+        "en": "Could not load the analytics charts. Try refreshing the page.",
+    },
 }
 
 
