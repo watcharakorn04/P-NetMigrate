@@ -622,6 +622,7 @@ _EXACT: dict[str, str] = {
     T2.REASON_DHCP_SELECT_RELAY: "Cisco enables DHCP relay on the port by itself when ip helper-address is set",
     T1S.REASON_AAA_TACACS_GROUP: "Huawei VRP uses hwtacacs-server template <name> directly and has no separate "
                                  "server-group command (never acs-group)",
+    T1S.REASON_SHOW_RUN_BOILERPLATE: "show running-config output header line, not a configuration command",
     T1S.REASON_AAA_NEW_MODEL: "Huawei VRP runs AAA by default and has no separate command to enable it "
                               "(there is no aaa-enable)",
     T1S.REASON_SNMP_AGENT: "Cisco starts the SNMP agent automatically once any snmp-server command is set, "

@@ -55,8 +55,13 @@ def auto_ai_eligible(reason: str | None) -> bool:
     commands (proposal §2.3.2 items 3 and 7): stating "แปลงไม่ได้" is safer than a
     plausible-looking command with a shifted meaning. The user can still pick these lines
     manually from a rule_only result (§2.3.1 item 1.2.5).
+
+    Also no for a bad value or an unknown interface name: the source line itself is wrong, and
+    an AI would only guess a "corrected" value or interface.
     """
     text = reason or ""
+    if text in (REASON_BAD_VALUE, REASON_UNKNOWN_IF):
+        return False
     return not text.startswith((_PREFIX_OUT_OF_SCOPE, _PREFIX_NOT_SUPPORTED, _PREFIX_INTENTIONAL))
 
 

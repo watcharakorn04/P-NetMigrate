@@ -260,6 +260,24 @@ class TestInventory:
         data = {"name": "X", "ip": "192.0.2.3", "vendor": "cisco_ios_xe", **patch}
         assert client.post("/api/devices", json=data).status_code == 422
 
+    @pytest.mark.parametrize("ip", [
+        "127.0.0.1", "127.1.2.3", "0.0.0.0", "224.0.0.5", "239.255.255.250", "255.255.255.255",
+    ])
+    def test_unusable_ssh_target_rejected(self, client, ip):
+        # Loopback, unspecified, multicast and limited broadcast can never be an SSH target (M3).
+        data = {"name": "X", "ip": ip, "vendor": "cisco_ios_xe"}
+        assert client.post("/api/devices", json=data).status_code == 422
+        ok = client.post("/api/devices", json={**data, "ip": "192.0.2.3"}).json()
+        upd = client.put(f"/api/devices/{ok['id']}", json=data)
+        assert upd.status_code == 422
+
+    @pytest.mark.parametrize("ip", ["10.0.0.1", "172.16.5.4", "192.168.1.254", "192.0.2.10", "100.64.0.1",
+                                    " 10.10.10.10 "])
+    def test_private_and_lab_ipv4_accepted(self, client, ip):
+        r = client.post("/api/devices", json={"name": "LAB", "ip": ip, "vendor": "huawei_vrp"})
+        assert r.status_code == 201
+        assert r.json()["ip"] == ip.strip()
+
     def test_no_credentials_accepted_or_stored(self, client, db):
         r = client.post("/api/devices", json={"name": "X", "ip": "192.0.2.3", "vendor": "cisco_ios_xe",
                                               "password": "DoNotStoreMe1", "username": "nobody77"})

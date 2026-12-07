@@ -25,6 +25,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Any, Callable, Iterable, Optional
 
 from backend.core.ir import Provenance, Vendor
@@ -146,13 +147,34 @@ def plan_from_text(text: str, vendor: Vendor) -> DeployPlan:
     return build_plan(({"text": t, "provenance": Provenance.RULE.name} for t in text.splitlines()), vendor)
 
 
-def final_commands(edited: str, vendor: Vendor, blocked_texts: Iterable[str] = ()) -> tuple[list[str], list[dict]]:
-    """Re-filter the (possibly user-edited, 4.1) command list right before sending."""
+def final_commands(
+    edited: str,
+    vendor: Vendor,
+    blocked_texts: Iterable[str] = (),
+    confirmed_commands: Iterable[str] = (),
+) -> tuple[list[str], list[dict]]:
+    """Re-filter the (possibly user-edited, 4.1) command list right before sending.
+
+    A line whose text matches an AI / unconverted line of the plan is removed, unless it is
+    one of the deployable lines of the confirmed plan, matched by position and count: the
+    edited list is aligned with the confirmed commands (each confirmed line matches at most
+    one edited line), so a RULE `quit` / ` shutdown` the plan confirmed N times is kept N
+    times, in place, even when an AI line has the same text, while every extra copy (an AI
+    line pasted back anywhere) is still removed.
+    """
     plan = plan_from_text(edited, vendor)
     blocked = {b.strip() for b in blocked_texts if b.strip()}
+    edited_keys = [c.strip() for c in plan.commands]
+    confirmed_keys = [c.strip() for c in confirmed_commands if c.strip()]
+    matched: set[int] = set()
+    if blocked and confirmed_keys:
+        sm = SequenceMatcher(None, edited_keys, confirmed_keys, autojunk=False)
+        for tag, i1, i2, _j1, _j2 in sm.get_opcodes():
+            if tag == "equal":
+                matched.update(range(i1, i2))
     commands, removed = [], list(plan.removed)
-    for c in plan.commands:
-        if c.strip() in blocked:
+    for i, c in enumerate(plan.commands):
+        if edited_keys[i] in blocked and i not in matched:
             removed.append({"line": None, "text": c, "reason": R_AI})
         else:
             commands.append(c)
@@ -182,8 +204,9 @@ class DeployJob:
             return self.logs[seq:]
 
 
-_JOBS: dict[str, DeployJob] = {}
+_JOBS: dict[str, DeployJob] = {}  # insertion-ordered: oldest first
 _JOBS_LOCK = threading.Lock()
+MAX_JOBS = 200  # finished jobs kept for SSE replay; their full log is in SQLite anyway
 
 
 def get_job(job_id: str) -> Optional[DeployJob]:
@@ -191,12 +214,62 @@ def get_job(job_id: str) -> Optional[DeployJob]:
         return _JOBS.get(job_id)
 
 
+def _register(job: DeployJob) -> None:
+    """Add a job, evicting the oldest FINISHED jobs beyond MAX_JOBS (running jobs are kept)."""
+    with _JOBS_LOCK:
+        _JOBS[job.id] = job
+        excess = len(_JOBS) - MAX_JOBS
+        if excess > 0:
+            for old_id in [i for i, j in _JOBS.items() if j.done and j is not job][:excess]:
+                del _JOBS[old_id]
+
+
+INTERRUPTED_MESSAGE = ("deployment interrupted: the server stopped before it finished — "
+                       "review the running configuration on the device")
+
+
+def recover_interrupted_deployments(db: Database) -> int:
+    """Mark deployments left `running` by a previous process (crash / restart) as failed.
+
+    Called once at application startup, when no worker thread of this process exists yet.
+    Returns how many records were recovered.
+    """
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id, log_json FROM deployments WHERE status = 'running'").fetchall()
+        now = utcnow()
+        for r in rows:
+            try:
+                log = json.loads(r["log_json"] or "[]")
+            except ValueError:
+                log = []
+            log.append({"seq": len(log), "ts": now, "level": "ERROR", "message": INTERRUPTED_MESSAGE})
+            conn.execute("UPDATE deployments SET status = 'failed', finished_at = ?, log_json = ? WHERE id = ?",
+                         (now, json.dumps(log, ensure_ascii=False), r["id"]))
+    return len(rows)
+
+
 def _finish(db: Database, job: DeployJob, status: str) -> None:
     job.status = status
-    with db.connect() as conn:
-        conn.execute("UPDATE deployments SET status = ?, finished_at = ?, log_json = ? WHERE id = ?",
-                     (status, utcnow(), json.dumps(job.since(0), ensure_ascii=False), job.deployment_id))
-    job.done = True
+    try:
+        with db.connect() as conn:
+            conn.execute("UPDATE deployments SET status = ?, finished_at = ?, log_json = ? WHERE id = ?",
+                         (status, utcnow(), json.dumps(job.since(0), ensure_ascii=False), job.deployment_id))
+    finally:
+        job.done = True  # the SSE stream must always end, even if the record could not be written
+
+
+def _run_worker(job: DeployJob, fn: Callable[[], None]) -> None:
+    """Worker entry point: whatever happens, the job ends `done` (failed unless it succeeded)."""
+    try:
+        fn()
+    except Exception as exc:
+        job.status = "failed"
+        job.log("ERROR", f"deployment worker failed: {type(exc).__name__}")  # type only, never the message
+    finally:
+        if not job.done:
+            if job.status == "running":
+                job.status = "failed"
+            job.done = True
 
 
 def _simulate(db: Database, job: DeployJob, host: str, commands: list[str], delay: float) -> None:
@@ -234,23 +307,37 @@ def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[s
         job.log("INFO", f"connecting to {host}:{params.get('port')} via SSH ({params['device_type']})")
         conn = ConnectHandler(**params)
         params.clear()  # drop the credentials as soon as the session exists
+        errors = 0
         try:
             job.log("SUCCESS", "SSH session established")
-            for c in commands:
-                job.log("COMMAND", c)
-            output = conn.send_config_set(commands)
-            errors = 0
-            for line in str(output or "").splitlines():
-                if not is_cli_error(line):
-                    continue
-                errors += 1
-                # Count every error, but never echo a line that carries a credential.
-                if not contains_secret(line):
-                    job.log("ERROR", line.strip())
+            # One configuration session; commands are sent one at a time so the push stops at the
+            # first command the device rejects (nothing after it is applied).
+            conn.config_mode()
+            sent = 0
+            try:
+                for c in commands:
+                    job.log("COMMAND", c)
+                    output = conn.send_config_set([c], enter_config_mode=False, exit_config_mode=False)
+                    sent += 1
+                    for line in str(output or "").splitlines():
+                        if not is_cli_error(line):
+                            continue
+                        errors += 1
+                        # Count every error, but never echo a line that carries a credential.
+                        if not contains_secret(line):
+                            job.log("ERROR", line.strip())
+                    if errors:
+                        break
+            finally:
+                try:
+                    conn.exit_config_mode()
+                except Exception:
+                    job.log("WARNING", "could not leave configuration mode cleanly")
             if errors:
                 # A partially-applied push must never reach the startup configuration.
-                job.log("ERROR", f"the device rejected {errors} command(s) — configuration NOT saved; "
-                                 "review the running configuration on the device and roll back if needed")
+                job.log("ERROR", f"the device rejected a command — push stopped, {len(commands) - sent} "
+                                 f"command(s) not sent; configuration NOT saved; review the running "
+                                 "configuration on the device and roll back if needed")
             else:
                 try:
                     conn.save_config()
@@ -307,8 +394,7 @@ def start_deployment(
         )
         dep_id = int(cur.lastrowid)
     job = DeployJob(id=uuid.uuid4().hex, deployment_id=dep_id, mode=mode)
-    with _JOBS_LOCK:
-        _JOBS[job.id] = job
+    _register(job)
     skipped = len(removed)
     if skipped:
         job.log("WARNING", f"{skipped} line(s) removed before sending (comments / review-required / unconverted / credentials)")
@@ -326,7 +412,8 @@ def start_deployment(
             "fast_cli": False,
         }
         target = lambda: _live(db, job, params, commands)
-    (runner or (lambda fn: threading.Thread(target=fn, daemon=True).start()))(target)
+    worker: Callable[[], None] = lambda: _run_worker(job, target)
+    (runner or (lambda fn: threading.Thread(target=fn, daemon=True).start()))(worker)
     return job
 
 
