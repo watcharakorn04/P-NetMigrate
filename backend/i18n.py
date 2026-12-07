@@ -635,10 +635,14 @@ _EXACT: dict[str, str] = {
                                  "(3000–3999), but Cisco snmp-server group ... access accepts standard ACLs only — "
                                  "the system does not guess the rule conversion; create a standard ACL and bind it "
                                  "to this group manually on the target device",
-    T1V.REASON_BPDUGUARD_INTERFACE: "On Huawei S-series stp bpdu-protection is a system-view command only (it protects "
-                                    "every port with stp edged-port enable), so it is never written inside an "
-                                    "interface/port-group — if needed, configure stp bpdu-protection in system-view "
+    T1V.REASON_BPDUGUARD_INTERFACE: "Intentionally not converted: Huawei S-series has no per-port BPDU guard — "
+                                    "stp bpdu-protection is a system-view command only (it protects every port with "
+                                    "stp edged-port enable), so it is never written inside an interface/port-group — "
+                                    "if needed, configure stp bpdu-protection in system-view yourself "
                                     "(Cisco spanning-tree portfast bpduguard default is converted to it automatically)",
+    T1V.REASON_IPSG_VLAN: "Intentionally not converted: Cisco IP Source Guard is per interface only (ip verify "
+                          "source); it does not exist in vlan <id> mode (% Invalid input detected) — apply "
+                          "'ip verify source' on the access ports of this VLAN",
     T3.REASON_BGP_SYNC: "BGP synchronization is already disabled by default on the target",
     T3.REASON_BGP_AUTO_SUMMARY: "Huawei already disables BGP auto-summary by default",
     T3.REASON_ACL_REMARK: "ACL remarks have no direct equivalent, kept as a comment (no filtering effect)",

@@ -47,7 +47,7 @@ DHCP snooping (D global / S per VLAN):
   (Huawei) dhcp enable           -> "ไม่ต้องใช้คำสั่งนี้" (Cisco runs the DHCP service by default)
 
 Global BPDU protection (D): spanning-tree portfast [edge] bpduguard default <-> stp bpdu-protection
-  (interface-level `spanning-tree bpduguard enable` is "ไม่ต้องใช้คำสั่งนี้", see tier1_vlan)
+  (interface-level `spanning-tree bpduguard enable` is intentional "แปลงไม่ได้", see tier1_vlan)
 
 Global STP (system view, with a semantics warning in the renderer):
   spanning-tree mode rapid-pvst     <-> stp mode rstp            (T; other modes -> no rule)

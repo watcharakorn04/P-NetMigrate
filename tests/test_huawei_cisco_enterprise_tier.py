@@ -293,10 +293,12 @@ class TestIpSourceGuard:
         assert " ip verify source" in block(r, "interface GigabitEthernet0/0/1")
         assert cmd(r, "ip verify source").provenance is Provenance.RULE
 
-    def test_vlan_ipsg_not_needed(self):
+    def test_vlan_ipsg_intentional_unconverted(self):
+        """Not a target default (the VLAN loses IPSG): intentional "แปลงไม่ได้", never NOT_NEEDED."""
         r = h2c(DAI_SRC)
         assert not any("verify" in t for t in block(r, "vlan 20"))
-        notes = [l for l in r.lines if l.provenance is Provenance.NOT_NEEDED and "ip source check" in l.text]
+        assert not any(l.provenance is Provenance.NOT_NEEDED and "ip source check" in l.text for l in r.lines)
+        notes = [l for l in r.lines if l.provenance is Provenance.UNCONVERTED and "ip source check" in l.text]
         assert len(notes) == 1 and notes[0].is_comment
         assert "ip verify source" in notes[0].text and "access ports" in notes[0].text  # TH + EN advice
 
