@@ -325,12 +325,24 @@ def _build_jobs(
         if not numbers:
             continue
         header_lower = block.header.lower()
-        if any(header_lower.startswith(p) for p in complex_prefixes):
-            # Proposal §2.3.1 item 1.2.2, case 3: configured complex command -> whole block to AI.
-            text = [_source_line(raw_lines, n) for n in numbers]
-            jobs.append(_Job(AIItem(id=numbers[0], lines=text), numbers, replace_rule_lines=True))
-            continue
         status = parsed.line_status
+        if any(header_lower.startswith(p) for p in complex_prefixes):
+            # Proposal §2.3.1 item 1.2.2, case 3: configured complex command -> whole block to AI,
+            # except unconverted lines hybrid may never send on its own (out of scope, not
+            # supported, intentional, bad value, unknown interface): they stay "แปลงไม่ได้".
+            sendable = [
+                n for n in numbers
+                if status[n].kind is not LineKind.UNCONVERTED or auto_ai_eligible(status[n].reason)
+            ]
+            if not sendable:
+                continue
+            item = AIItem(id=sendable[0], lines=[_source_line(raw_lines, n) for n in sendable])
+            if block.line_no not in sendable:
+                item.parent_source = block.header
+                item.parent_target = _rendered_header(rendered, block.line_no)
+                item.lines = [l if l[:1].isspace() else " " + l.strip() for l in item.lines]
+            jobs.append(_Job(item, sendable, replace_rule_lines=True))
+            continue
         chosen = [n for n in numbers if status[n].kind is LineKind.UNCONVERTED and pick(block, n, status[n])]
         if not chosen:
             continue

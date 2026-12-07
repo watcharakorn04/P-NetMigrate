@@ -17,6 +17,8 @@ from backend.core.hardware import CATALOG
 from backend.core.ir import Vendor
 from backend.db import Database, utcnow
 
+_LIMITED_BROADCAST = ipaddress.IPv4Address("255.255.255.255")
+
 STATUSES = ("active", "inactive", "maintenance", "decommissioned")
 
 
@@ -38,7 +40,12 @@ class DeviceIn(BaseModel):
     @field_validator("ip")
     @classmethod
     def _ipv4(cls, v: str) -> str:
-        return str(ipaddress.IPv4Address(v.strip()))  # IPv4 only (proposal §2.3.2 item 3)
+        ip = ipaddress.IPv4Address(v.strip())  # IPv4 only (proposal §2.3.2 item 3)
+        # Never a usable SSH target: loopback, unspecified, multicast, limited broadcast.
+        if ip.is_loopback or ip.is_unspecified or ip.is_multicast or ip == _LIMITED_BROADCAST:
+            raise ValueError("ip must be a unicast IPv4 address reachable over SSH "
+                             "(not loopback, 0.0.0.0, multicast or 255.255.255.255)")
+        return str(ip)
 
     @field_validator("status")
     @classmethod
