@@ -118,11 +118,21 @@ VERDICT_TEXT = {
 
 # Fields that, when set, mean "this port has configuration" (shutdown alone is not config).
 _CONFIG_FIELDS = ("description", "ipv4", "port_mode", "access_vlan", "trunk_allowed_vlans", "stp_edge",
-                  "link_protocol", "ospf_cost", "ospf_priority", "ospf_network_p2p", "acl_in", "acl_out")
+                  "link_protocol", "ospf_cost", "ospf_priority", "ospf_network_p2p", "acl_in", "acl_out",
+                  "channel_group", "routed", "port_security", "port_security_max", "port_security_action",
+                  "port_security_sticky", "voice_vlan", "dhcp_snooping_trusted", "ip_source_guard", "dai_trusted",
+                  "storm_control", "dhcp_relay_servers", "vrrp_groups")
+
+
+def _is_set(value: object) -> bool:
+    # List fields (storm_control, dhcp_relay_servers, vrrp_groups) default to [] = not configured.
+    if isinstance(value, list):
+        return bool(value)
+    return value not in (None, False)
 
 
 def port_state(iface: InterfaceIR) -> PortState:
-    configured = any(getattr(iface, f) not in (None, False) for f in _CONFIG_FIELDS) or bool(iface.notes)
+    configured = any(_is_set(getattr(iface, f)) for f in _CONFIG_FIELDS) or bool(iface.notes)
     if iface.shutdown is True:
         return PortState.PREPARED if configured else PortState.UNUSED
     if configured or iface.shutdown is False:  # explicit `no shutdown` / `undo shutdown`

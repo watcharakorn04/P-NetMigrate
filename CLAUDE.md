@@ -8,7 +8,11 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete, `ASSET_VERSION = "0.6.19"`.** Milestones 1–5 are done and **2063 `pytest` tests pass**.
+**Status: feature-complete, `ASSET_VERSION = "0.6.19"`.** Milestones 1–5 are done and **2111 `pytest` tests pass**.
+Branch `fix/audit-hardening-by-farm` (on top of v0.6.19, backend/tests only, no UI change, so `ASSET_VERSION` is
+unchanged) adds: test environment isolation (`tests/conftest.py`, `tests/test_env_isolation.py`), expanded port-state
+detection in `backend/core/hardware.py`, and hardened live-deploy CLI error / decommissioned-device handling in
+`backend/services/deploy_service.py` (details in §5.4, §7 and §10).
 
 | Milestone | Delivered |
 |---|---|
@@ -235,6 +239,16 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
      inventory that the user confirms is a self-built **EVE-NG** lab node.
    - Target SSH credentials stay **in memory only**. They are handed to the worker thread, never
      logged, never written to SQLite, and cleared (`params.clear()`) once the session opens.
+   - **Decommissioned devices:** `start_deployment` refuses `live` mode to an inventory device whose status is
+     `decommissioned` (`DeployError("decommissioned", …)`, HTTP 422 from `/api/deploy/run`); change the inventory
+     status first. Simulation against such a device is still allowed and contacts nothing.
+   - **CLI errors in live mode:** every line of the `send_config_set()` output is checked with
+     `deploy_service.is_cli_error` (`_CLI_ERROR_MARKERS`: `% invalid`, `% incomplete`, `% ambiguous`,
+     `% unknown command`, `error:`, `unrecognized command`, case-insensitive). Each match is counted and logged at
+     `ERROR` level (a line carrying a credential is counted but never echoed). If any error was seen,
+     `save_config()` is **not** called (a partially applied push must never reach the startup configuration), an
+     `ERROR` line tells the admin to review / roll back the running configuration, and the job finishes `failed`.
+     Only clean output is saved and finishes `success`.
 5. **Batch `.zip` safety** (`backend/services/batch_service.py`):
    - Archives are read entirely **in memory** and never extracted to disk.
    - **Zip Slip:** absolute paths, drive letters, `..` components and backslash tricks are
@@ -359,7 +373,7 @@ frontend/                   UI only (no Python): served by the backend, see fron
     samples/  cisco_sample.txt  huawei_sample.txt
               batch/  sw-access-01.cfg  core-rtr-01.txt  huawei-dist-01.cfg  ("Load sample batch", fictional lab values)
 tests/
-  conftest.py               per-test temp SQLite (real netmigrate.db never touched)
+  conftest.py               per-test temp SQLite (real netmigrate.db never touched) + autouse env/.env isolation
   helpers.py
   fixtures/                 cisco_tier1.txt  cisco_tier23.txt  cisco_with_secrets.txt
                             huawei_tier1.txt huawei_tier23.txt huawei_with_secrets.txt
@@ -376,6 +390,7 @@ tests/
   test_vrp_semantic_refinements.py  test_cisco_target_refinements.py  test_cisco_target_postprocessing.py
   test_huawei_cisco_medium_refinements.py  test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
   test_snmpv3_polish.py  test_huawei_aaa_view.py  test_bidirectional_guardrails.py
+  test_env_isolation.py     (no LLM/DB env var or local .env reaches a test)
   # modules and services
   test_batch.py  test_deploy.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
   # web UI
@@ -431,6 +446,12 @@ copy .env.example .env                                   # then fill in LLM_* if
 - `tests/conftest.py` gives every test its own throw-away SQLite file. Tests must **never**
   touch the live `netmigrate.db`; keep any new DB-using test on that fixture.
 - AI tests use fake translators and never call a real LLM endpoint.
+- **Environment isolation** (autouse fixture `_isolated_env` in `tests/conftest.py`): every test runs with
+  `LLM_API_KEY`, `LLM_API_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `AI_COMPLEX_COMMANDS` and `DATABASE_URL`
+  removed from the environment, `Settings.model_config["env_file"]` set to `None` (the local `.env` is never read),
+  the `get_settings` cache cleared before and after, and `app.dependency_overrides[get_settings]` set to
+  `safe_settings()` (defaults, empty API key). A developer's real key can therefore never make a test reach a real
+  LLM; a test that needs AI must inject a fake translator explicitly. `tests/test_env_isolation.py` guards this.
 - JS harness tests in `tests/js/` are skipped automatically when Node is not installed.
 
 ## 11. Development methodology
@@ -440,4 +461,13 @@ copy .env.example .env                                   # then fill in LLM_* if
 - Rules were built in the 3 risk tiers of §2, in order. Tier 3 (BGP, ACL) is not "done"
   without behavioural tests (silent-failure risk).
 - Hardware compatibility checks (module 8) are pure rules, deterministic and fully unit-tested.
+  **Port state** (`hardware.port_state`, `PortState` `active` / `prepared` / `unused`): a physical port counts as
+  configured when any `_CONFIG_FIELDS` entry is set (`_is_set`: list fields such as `storm_control`,
+  `dhcp_relay_servers`, `vrrp_groups` count only when non-empty; `None`/`False` never count) or it has notes.
+  Besides description, IPv4, port mode, access/trunk VLANs, STP edge, link protocol, OSPF params and ACLs, the list
+  includes `channel_group`, `routed`, port-security (`port_security`, `_max`, `_action`, `_sticky`), `voice_vlan`,
+  `dhcp_snooping_trusted`, `ip_source_guard`, `dai_trusted`, `storm_control`, `dhcp_relay_servers` and
+  `vrrp_groups`. Configured + `shutdown` → `prepared`; configured or explicit `no shutdown`/`undo shutdown` →
+  `active`; otherwise `unused`. So feature-only ports (e.g. an Eth-Trunk member, a DHCP-snooping-trusted uplink)
+  are never trim candidates and are never shut by topology/advisory templates.
 - Every new UI string needs both TH and EN entries. Every new page must work in Light and Dark.

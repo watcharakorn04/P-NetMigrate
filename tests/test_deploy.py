@@ -238,6 +238,93 @@ class TestDeployApi:
         text = json.dumps(job.logs)
         assert "RuntimeError" in text and SSH_USER not in text and SSH_PASS not in text
 
+    @pytest.mark.parametrize("vendor, device_output", [
+        ("huawei_vrp", "sysname R1\nvlan 10\n          ^\nError: Unrecognized command found at '^' position.\n"),
+        ("huawei_vrp", "sysname R1\nError: Wrong parameter found at '^' position.\n"),
+        ("huawei_vrp", "sysname R1\nError: Incomplete command found at '^' position.\n"),
+        ("cisco_ios_xe", "hostname R1\nvlan 10\n          ^\n% Invalid input detected at '^' marker.\n"),
+        ("cisco_ios_xe", "hostname R1\n% Incomplete command.\n"),
+        ("cisco_ios_xe", "hostname R1\n% Ambiguous command:  \"vl 10\"\n"),
+    ])
+    def test_live_cli_errors_skip_save_and_fail_the_run(self, client, monkeypatch, vendor, device_output):
+        saved: list[bool] = []
+
+        class ErrConn(FakeConn):
+            def send_config_set(self, commands):
+                self.sent.extend(commands)
+                return device_output
+
+            def save_config(self):
+                saved.append(True)
+                return "ok"
+
+        monkeypatch.setattr(deploy, "ConnectHandler", ErrConn)
+        dev = add_device(client, name=f"EVE-{vendor}", vendor=vendor)
+        cmds = "sysname R1\nvlan 10" if vendor == "huawei_vrp" else "hostname R1\nvlan 10"
+        res = client.post("/api/deploy/run", json={
+            "vendor": vendor, "commands": cmds, "confirm": True, "mode": "live", "device_id": dev["id"],
+            "lab_confirm": True, "username": SSH_USER, "password": SSH_PASS})
+        assert res.status_code == 200, res.text
+        job = deploy.get_job(res.json()["job_id"])
+        wait(job)
+        assert saved == []  # a partially-failed push is never written to startup config
+        assert job.status != "success" and job.status == "failed"
+        levels = [e["level"] for e in job.logs]
+        assert "ERROR" in levels
+        assert not any(e["level"] == "SUCCESS" and "command(s) sent" in e["message"] for e in job.logs)
+        assert not any("configuration saved" in e["message"] for e in job.logs)
+        item = client.get(f"/api/deployments/{job.deployment_id}").json()
+        assert item["status"] == "failed"
+        text = json.dumps(job.logs)
+        assert SSH_USER not in text and SSH_PASS not in text
+
+    def test_live_clean_output_still_saves_and_succeeds(self, client, monkeypatch):
+        saved: list[bool] = []
+
+        class OkConn(FakeConn):
+            def save_config(self):
+                saved.append(True)
+                return "ok"
+
+        monkeypatch.setattr(deploy, "ConnectHandler", OkConn)
+        dev = add_device(client)
+        res = client.post("/api/deploy/run", json={
+            "vendor": "huawei_vrp", "commands": "sysname R1", "confirm": True, "mode": "live",
+            "device_id": dev["id"], "lab_confirm": True, "username": SSH_USER, "password": SSH_PASS}).json()
+        job = deploy.get_job(res["job_id"])
+        wait(job)
+        assert saved == [True] and job.status == "success"
+
+    def test_live_to_decommissioned_device_is_refused(self, client, db):
+        dev = add_device(client, status="decommissioned")
+        res = client.post("/api/deploy/run", json={
+            "vendor": "huawei_vrp", "commands": "sysname R1", "confirm": True, "mode": "live",
+            "device_id": dev["id"], "lab_confirm": True, "username": SSH_USER, "password": SSH_PASS})
+        assert res.status_code == 422
+        assert "decommissioned" in res.text
+        assert SSH_USER not in res.text and SSH_PASS not in res.text
+        assert FakeConn.instances == []  # no SSH session is ever opened
+        assert client.get("/api/deployments").json()["items"] == []  # nothing recorded as a run
+
+    def test_service_refuses_live_to_decommissioned_device(self, db):
+        device = {"id": 1, "name": "OLD", "ip": "192.0.2.50", "vendor": "huawei_vrp", "ssh_port": 22,
+                  "status": "decommissioned"}
+        with pytest.raises(deploy.DeployError) as exc:
+            deploy.start_deployment(db, vendor=H, commands=["sysname R1"], removed=[], mode="live",
+                                    device=device, username=SSH_USER, password=SSH_PASS,
+                                    runner=lambda fn: fn())
+        assert exc.value.code == "decommissioned"
+        assert FakeConn.instances == []
+
+    def test_simulation_against_decommissioned_device_contacts_nothing(self, client):
+        dev = add_device(client, status="decommissioned")
+        res = client.post("/api/deploy/run", json={
+            "vendor": "huawei_vrp", "commands": "sysname R1", "confirm": True, "mode": "simulation",
+            "device_id": dev["id"]})
+        assert res.status_code == 200, res.text
+        wait(deploy.get_job(res.json()["job_id"]))
+        assert FakeConn.instances == []
+
     def test_nothing_deployable(self, client):
         r = client.post("/api/deploy/run", json={"vendor": "cisco_ios_xe", "commands": "! only a comment\nend", "confirm": True})
         assert r.status_code == 422

@@ -216,6 +216,16 @@ def _simulate(db: Database, job: DeployJob, host: str, commands: list[str], dela
         _finish(db, job, "failed")
 
 
+# CLI error markers in send_config_set() output (Cisco `% ...`, Huawei `Error: ...`).
+_CLI_ERROR_MARKERS = ("% invalid", "% incomplete", "% ambiguous", "% unknown command", "error:",
+                      "unrecognized command")
+
+
+def is_cli_error(line: str) -> bool:
+    low = line.lower()
+    return any(m in low for m in _CLI_ERROR_MARKERS)
+
+
 def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[str]) -> None:
     host = params.get("host", "")
     try:
@@ -229,19 +239,29 @@ def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[s
             for c in commands:
                 job.log("COMMAND", c)
             output = conn.send_config_set(commands)
+            errors = 0
             for line in str(output or "").splitlines():
-                if contains_secret(line):
+                if not is_cli_error(line):
                     continue
-                low = line.lower()
-                if "% invalid" in low or "error:" in low or "unrecognized command" in low:
-                    job.log("WARNING", line.strip())
-            try:
-                conn.save_config()
-                job.log("INFO", "configuration saved")
-            except Exception:
-                job.log("WARNING", "could not save the configuration automatically — save it on the device")
+                errors += 1
+                # Count every error, but never echo a line that carries a credential.
+                if not contains_secret(line):
+                    job.log("ERROR", line.strip())
+            if errors:
+                # A partially-applied push must never reach the startup configuration.
+                job.log("ERROR", f"the device rejected {errors} command(s) — configuration NOT saved; "
+                                 "review the running configuration on the device and roll back if needed")
+            else:
+                try:
+                    conn.save_config()
+                    job.log("INFO", "configuration saved")
+                except Exception:
+                    job.log("WARNING", "could not save the configuration automatically — save it on the device")
         finally:
             conn.disconnect()
+        if errors:
+            _finish(db, job, "failed")
+            return
         job.log("SUCCESS", f"{len(commands)} command(s) sent to {host}")
         _finish(db, job, "success")
     except Exception as exc:
@@ -272,7 +292,11 @@ def start_deployment(
         raise DeployError("empty", "no deployable commands remain after filtering")
     if mode == "live" and device is None:
         raise DeployError("no_device", "live mode needs a device from the inventory")
-    host = device["ip"] if device else ""
+    if mode == "live" and str(device.get("status") or "").lower() == "decommissioned":  # type: ignore[union-attr]
+        raise DeployError("decommissioned",
+                          "the target device is decommissioned — live deployment is refused; "
+                          "change its inventory status first")
+    host =device["ip"] if device else ""
     with db.connect() as conn:
         cur = conn.execute(
             """INSERT INTO deployments (created_at, device_id, device_name, host, vendor, mode, status,

@@ -6,8 +6,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.config import Settings, get_settings
-from backend.core.hardware import CATALOG, Verdict, check_compatibility, classify_ports
-from backend.core.ir import Vendor
+from ipaddress import IPv4Address
+
+from backend.core.advisory import advise
+from backend.core.hardware import (CATALOG, PortState, Verdict, check_compatibility, classify_ports,
+                                   port_state)
+from backend.core.ir import InterfaceIR, StormControlIR, Vendor, VrrpGroupIR
+from backend.core.topology import TopologyInput, analyze
 from backend.deps import get_translator
 from backend.main import app
 
@@ -50,6 +55,99 @@ class TestPortClassification:
         cfg = "interface GigabitEthernet0/0/0\n no shutdown\ninterface GigabitEthernet0/0/1\n shutdown\ninterface GigabitEthernet0/0/2\n ip address 10.0.0.1 255.255.255.0\n shutdown\n"
         states = {p["name"]: p["state"] for p in classify_ports(cfg, C)}
         assert states == {"GigabitEthernet0/0/0": "active", "GigabitEthernet0/0/1": "unused", "GigabitEthernet0/0/2": "prepared"}
+
+
+class TestConfiguredPortFields:
+    """A port with only L2/L3 feature config (no description/IP/mode) is configured, not unused."""
+
+    FIELD_VALUES = {
+        "channel_group": 1,
+        "routed": True,
+        "port_security": True,
+        "port_security_max": 2,
+        "port_security_action": "restrict",
+        "port_security_sticky": True,
+        "voice_vlan": 20,
+        "dhcp_snooping_trusted": True,
+        "ip_source_guard": True,
+        "dai_trusted": True,
+        "storm_control": [StormControlIR(traffic="broadcast", max_percent=10, min_percent=10)],
+        "dhcp_relay_servers": [IPv4Address("10.0.0.5")],
+        "vrrp_groups": [VrrpGroupIR(vrid=1, virtual_ip=IPv4Address("10.0.0.254"))],
+    }
+
+    @staticmethod
+    def _iface(**kw) -> InterfaceIR:
+        return InterfaceIR(if_type="gigabitethernet", number="0/0/1", **kw)
+
+    @pytest.mark.parametrize("field", sorted(FIELD_VALUES))
+    def test_field_alone_makes_port_active(self, field):
+        assert port_state(self._iface(**{field: self.FIELD_VALUES[field]})) is PortState.ACTIVE
+
+    @pytest.mark.parametrize("field", sorted(FIELD_VALUES))
+    def test_field_with_shutdown_is_prepared_not_unused(self, field):
+        iface = self._iface(shutdown=True, **{field: self.FIELD_VALUES[field]})
+        assert port_state(iface) is PortState.PREPARED
+
+    def test_bare_port_with_empty_lists_is_still_unused(self):
+        assert port_state(self._iface()) is PortState.UNUSED
+        assert port_state(self._iface(shutdown=True)) is PortState.UNUSED
+
+    def test_false_flags_do_not_count_as_config(self):
+        iface = self._iface(routed=False, port_security=False, dhcp_snooping_trusted=False)
+        assert port_state(iface) is PortState.UNUSED
+
+    CISCO_FEATURE_PORTS = (
+        "interface GigabitEthernet1/0/1\n channel-group 1 mode active\n"
+        "interface GigabitEthernet1/0/2\n no switchport\n"
+        "interface GigabitEthernet1/0/3\n switchport port-security\n"
+        "interface GigabitEthernet1/0/4\n switchport voice vlan 20\n"
+        "interface GigabitEthernet1/0/5\n ip dhcp snooping trust\n"
+        "interface GigabitEthernet1/0/6\n ip verify source\n"
+        "interface GigabitEthernet1/0/7\n ip arp inspection trust\n"
+        "interface GigabitEthernet1/0/8\n storm-control broadcast level 10\n"
+        "interface GigabitEthernet1/0/9\n ip helper-address 10.0.0.5\n"
+        "interface GigabitEthernet1/0/10\n vrrp 1 ip 10.0.0.254\n"
+        "interface GigabitEthernet1/0/11\n"
+    )
+
+    def test_parsed_cisco_feature_ports_are_active(self):
+        states = {p["name"]: p["state"] for p in classify_ports(self.CISCO_FEATURE_PORTS, C)}
+        assert states.pop("GigabitEthernet1/0/11") == "unused"
+        assert len(states) == 10 and set(states.values()) == {"active"}, states
+
+    def test_parsed_huawei_feature_ports_are_active(self):
+        cfg = (
+            "interface GigabitEthernet0/0/1\n eth-trunk 1\n#\n"
+            "interface GigabitEthernet0/0/2\n undo portswitch\n#\n"
+            "interface GigabitEthernet0/0/3\n port-security enable\n#\n"
+            "interface GigabitEthernet0/0/4\n dhcp snooping trusted\n#\n"
+            "interface GigabitEthernet0/0/5\n ip source check user-bind enable\n#\n"
+            "interface GigabitEthernet0/0/6\n arp anti-attack check user-bind trust\n#\n"
+            "interface GigabitEthernet0/0/7\n storm-control broadcast min-rate percent 10 max-rate percent 10\n#\n"
+            "interface GigabitEthernet0/0/8\n#\n"
+        )
+        states = {p["name"]: p["state"] for p in classify_ports(cfg, H)}
+        assert states.pop("GigabitEthernet0/0/8") == "unused"
+        assert len(states) == 7 and set(states.values()) == {"active"}, states
+
+    def test_feature_ports_are_not_trim_candidates(self):
+        # 1 Eth-Trunk member + 28 bare ports on a 28-port model: only the bare ones may be trimmed.
+        bare = "".join(f"interface GigabitEthernet0/0/{n}\n#\n" for n in range(2, 30))
+        cfg = "interface GigabitEthernet0/0/1\n eth-trunk 1\n#\n" + bare
+        r = check_compatibility(cfg, H, "s5735-l24t4x")
+        assert r["verdict"] == Verdict.TRIM_UNUSED.value
+        assert r["active"] == 1
+        assert "GigabitEthernet0/0/1" not in r["trim_candidates"]
+
+    def test_topology_and_advisory_do_not_shut_feature_ports(self):
+        res = analyze([TopologyInput("sw.txt", self.CISCO_FEATURE_PORTS)])
+        roles = {p["name"]: p["role"] for p in res["devices"][0]["ports"]}
+        assert roles.pop("GigabitEthernet1/0/11") == "unused"
+        assert "unused" not in roles.values(), roles
+        lines = advise(res["_irs"][0], set(), 3)["cisco_ios_xe"]
+        shut = {lines[i - 1].split(" ", 1)[1] for i, line in enumerate(lines) if line == " shutdown"}
+        assert shut == {"GigabitEthernet1/0/11"}, shut
 
 
 class TestFourVerdicts:
