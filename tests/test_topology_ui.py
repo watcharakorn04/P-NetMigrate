@@ -19,6 +19,8 @@ from fastapi.testclient import TestClient
 
 from backend import web
 from backend.config import Settings, get_settings
+from backend.core.config_audit import CATEGORIES, KINDS, SEVERITIES
+from backend.core.topology_peers import DIRECTION_REASONS, DIRECTIONS, STUB_CATEGORIES
 from backend.deps import get_translator
 from backend.i18n import UI, ui_dict
 from backend.main import app
@@ -134,8 +136,8 @@ class TestTopologyMarkup:
             assert html_lib.escape(UI[key][lang], quote=False) in html, key
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.19"
-        assert "/static/js/topology.js?v=0.6.19" in client.get("/topology?lang=en").text
+        assert web.ASSET_VERSION == "0.6.25"
+        assert "/static/js/topology.js?v=0.6.25" in client.get("/topology?lang=en").text
 
 
 class TestI18n:
@@ -154,6 +156,10 @@ class TestI18n:
         used = set(re.findall(r"\bT\.([a-z0-9_]+)", js)) | set(re.findall(r'"(topo_link_[a-z0-9]+)"', js))
         used |= {f"role_{r}" for r in ("edge_router", "router", "l3_switch", "access_switch", "unknown")}
         used |= {f"port_{p}" for p in ("uplink", "access", "routed", "trunk", "unused")}
+        used |= {f"dir_{d}" for d in DIRECTIONS} | {f"dirwhy_{d}" for d in DIRECTION_REASONS}
+        used |= {f"stub_{x}" for x in ("unuploaded", "external")} | {f"stubcat_{c}" for c in STUB_CATEGORIES}
+        used |= {f"sev_{x}" for x in SEVERITIES} | {f"audcat_{x}" for x in CATEGORIES} | {f"audkind_{x}" for x in KINDS}
+        used |= {f"req_ai_{x}" for x in ("blocked_secret", "unavailable", "failed")}
         assert used <= set(ui_dict("en")), used - set(ui_dict("en"))
 
     def test_placeholders_kept_in_both_languages(self):

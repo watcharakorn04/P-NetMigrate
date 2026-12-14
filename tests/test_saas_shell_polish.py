@@ -147,7 +147,7 @@ class TestTopbar:
         html = client.get("/?lang=en").text
         pill = _tag(html, 'id="app-version"')
         assert {"hidden", "md:inline-flex", "font-mono", "dark:bg-slate-800"} <= _classes(pill)
-        assert f">v{web.ASSET_VERSION}</span>" in html and web.ASSET_VERSION == "0.6.19"
+        assert f">v{web.ASSET_VERSION}</span>" in html and web.ASSET_VERSION == "0.6.25"
         assert f'title="{UI["app_version_tip"]["en"]}"' in pill and "data-app-version" in pill
         # right after the brand link, before the controls on the right
         assert html.index('href="/" class="flex min-w-0') < html.index('id="app-version"') < html.index('id="health-badge"')
@@ -281,7 +281,7 @@ class TestSettingsMarkup:
         html = keyed_client.get("/settings?lang=en").text
         blob = html.split('<script type="application/json" id="set-coverage-data">', 1)[1].split("</script>", 1)[0]
         data = json.loads(blob)
-        assert data["version"] == "0.6.19" and data["lang"] == "en" and len(data["rows"]) == 10
+        assert data["version"] == "0.6.25" and data["lang"] == "en" and len(data["rows"]) == 10
         assert set(data["rows"][0]) == {"tier", "key", "group", "c2h_percent", "h2c_percent", "not_supported"}
         assert API_KEY not in html and API_KEY[-4:] not in blob
 
@@ -496,7 +496,7 @@ class TestI18nAndPreserved:
             assert "dark:bg-slate-950" in _tag(src, marker) and "dark:border-slate-700" in _tag(src, marker)
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.19"
+        assert web.ASSET_VERSION == "0.6.25"
         for path, script in (("/settings", "settings"), ("/hardware", "hardware"), ("/topology", "topology")):
             html = client.get(f"{path}?lang=en").text
-            assert f"/static/js/{script}.js?v=0.6.19" in html and "/static/js/app.js?v=0.6.19" in html
+            assert f"/static/js/{script}.js?v=0.6.25" in html and "/static/js/app.js?v=0.6.25" in html

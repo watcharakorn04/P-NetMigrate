@@ -7,7 +7,10 @@ Rules find WHAT IS PROVABLE from the configurations alone:
     statements covering both ends);
   * links named in interface descriptions ("Uplink-to-CORE1" when CORE1 is a device);
   * VLAN reach (which devices define / carry each VLAN);
-  * port roles: inter-device link, end-user access port, routed stub port, unused.
+  * port roles: inter-device link, end-user access port, routed stub port, unused;
+  * the network layer (L2 / L3) of devices and links, for the map filter (topology_layers.py);
+  * link / port direction and stub nodes for peers outside the uploaded files (topology_peers.py);
+  * configuration audit findings per device (config_audit.py).
 
 Device roles are given by a rule heuristic, flagged as such. The AI (7.2) is only asked —
 on demand, with this IR-derived summary which never contains credentials — to describe
@@ -20,10 +23,13 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, ip_network
 from typing import Optional
 
+from backend.core.config_audit import audit
 from backend.core.engine import sanitize_and_parse
 from backend.core.hardware import PortState, port_state
 from backend.core.ir import DeviceConfigIR, InterfaceIR, Vendor
 from backend.core.rules.interface_names import display_name
+from backend.core.topology_layers import annotate_layers
+from backend.core.topology_peers import annotate
 from backend.core.vendor_detect import detect_vendor
 
 
@@ -104,6 +110,7 @@ def _device_role(ir: DeviceConfigIR) -> str:
 def analyze(inputs: list[TopologyInput]) -> dict:
     devices: list[dict] = []
     irs: list[DeviceConfigIR] = []
+    texts: list[str] = []  # raw; only for the audit's yes/no checks, never returned
     errors: list[dict] = []
     for item in inputs:
         vendor = item.vendor or detect_vendor(item.text)
@@ -115,6 +122,7 @@ def analyze(inputs: list[TopologyInput]) -> dict:
         ir = parsed.ir
         name = ir.hostname or item.name.rsplit(".", 1)[0]
         irs.append(ir)
+        texts.append(item.text)
         devices.append({"id": len(devices), "name": name, "file": item.name, "vendor": vendor.value})
 
     # subnet -> members
@@ -218,9 +226,17 @@ def analyze(inputs: list[TopologyInput]) -> dict:
             "counts": {r: sum(1 for p in ports if p["role"] == r) for r in PORT_ROLE_TEXT},
         })
 
+    stubs, stub_links = annotate(devices, irs, links)
+    annotate_layers(devices, irs, links, stub_links)
+    for dev, ir, text in zip(devices, irs, texts):
+        dev["audit"] = audit(dev, ir, text, [l for l in stub_links if l["device"] == dev["id"]], stubs)
+
     return {
         "devices": devices,
         "links": links,
+        # Referenced peers whose configuration was not uploaded: never mixed into devices / links.
+        "stubs": stubs,
+        "stub_links": stub_links,
         "subnets": [
             {"network": str(net), "shared": len({m["device"] for m in ms}) > 1,
              "members": [{k: v for k, v in m.items() if not k.startswith("_")} for m in ms]}
@@ -252,6 +268,8 @@ def ai_summary(result: dict) -> dict:
         "devices": [{k: d[k] for k in ("name", "vendor", "role", "protocols", "vlans", "ports", "virtual")}
                     for d in result["devices"]],
         "links": result["links"],
+        "not_uploaded_stubs": result["stubs"],
+        "stub_links": result["stub_links"],
         "vlans": result["vlans"],
         "unresolved_trunks": result["unresolved"],
     }

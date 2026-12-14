@@ -64,6 +64,20 @@
       html.nm-sidebar-collapsed #sidenav .nm-nav-group { padding-bottom: 0; }
       html.nm-sidebar-collapsed #sidenav .nm-nav-divider { margin-left: 0.25rem; margin-right: 0.25rem; margin-bottom: 0.25rem; }
     }
+    /* Topology device cards: port, badges, then the address at the right edge. The spacer (::after) stays on the first
+       line, so an address that does not fit starts its own line left-aligned under the port name, never right-aligned. */
+    .nm-port { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; }
+    .nm-port::after { content: ""; flex: 1 1 0; order: 1; }
+    .nm-port-addr { order: 2; min-width: 0; }
+    @media (max-width: 639px) { .nm-port-addr { flex-basis: 100%; } }
+    /* Topology map: the item under the pointer / with the focus / pinned stands out (data-active is set by topology.js) */
+    #topo-map [data-map-item] { cursor: pointer; outline: none; }
+    #topo-map [data-active] .nm-map-line { stroke-width: 4; stroke-opacity: 1; }
+    #topo-map [data-active] .nm-map-body { stroke-width: 4; }
+    #topo-map [data-map-item]:focus-visible .nm-map-line, #topo-map [data-map-item]:focus-visible .nm-map-body { stroke-width: 4; stroke-opacity: 1; }
+    /* Highlight of one node: the rest is dimmed with opacity attributes; a dimmed item under the pointer / keyboard focus is readable */
+    #topo-map [data-map-item], #topo-map [data-map-item] > * { transition: opacity 200ms var(--nm-ease); }
+    #topo-map [data-dimmed]:is([data-active], :focus-visible), #topo-map [data-dimmed]:is([data-active], :focus-visible) > * { opacity: 1; }
     /* v0.6.19 motion: one spring-like deceleration curve for the whole shell. Entrances are CSS keyframes that
        restart whenever an element leaves display:none, so the `hidden` class keeps driving open/closed state.
        Entrances use `backwards` fill so no transform lingers on the element once the animation ends. */
