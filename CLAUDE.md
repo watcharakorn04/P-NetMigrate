@@ -9,8 +9,9 @@ Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
 **Status: feature-complete, `ASSET_VERSION = "0.6.25"`.** Milestones 1–5 are done and the baseline is
-**2,345 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2345 passed`; the Node harnesses in `tests/js/`
-are skipped automatically without Node). Live EVE-NG validation has **not** been done yet (see §12).
+**2,350 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2350 passed`; the Node harnesses in `tests/js/`
+are skipped automatically without Node). Live EVE-NG validation has only just
+started (one USG6000V, see §12).
 Branch `fix/audit-hardening-by-farm` (on top of v0.6.19; `ASSET_VERSION` is `0.6.25` because of the module 7 UI) adds:
 - module 7: link/port direction, stub nodes for peers that were not uploaded, config audit, advisory tailored to free-text
   requirements (§7 "Module 7 rules");
@@ -73,7 +74,7 @@ toasts are removed at once (spinners keep running).
 | Persistence | SQLite, one file, stdlib `sqlite3` via `backend/db.py` (tables created on demand) |
 | Settings | `pydantic-settings` + `python-dotenv` (`backend/config.py`) |
 | LLM client | `httpx`, talking to any **OpenAI-compatible** Chat Completions endpoint |
-| SSH deploy | `netmiko` |
+| SSH deploy | `netmiko` + `paramiko>=4.0,<5.0` (Paramiko 5 dropped SHA-1 key exchange / `ssh-rsa`, the only ones the EVE-NG USG6000V offers) |
 | Tests | `pytest` (+ optional Node harness in `tests/js/`) |
 | Stdlib | `difflib` (diff/version compare), `zipfile` (batch), `ipaddress` |
 
@@ -292,6 +293,10 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
      partially applied push must never reach the startup configuration), an `ERROR` line reports how many commands
      were not sent and tells the admin to review / roll back the running configuration, and the job finishes
      `failed`. Only clean output is saved and finishes `success`.
+   - **Renames in live mode** (`_send_one`, `_RENAME_RE`): `sysname` / `hostname` changes the prompt Netmiko learned at
+     login. On Huawei the rename is sent with `terminator=r"\]"` and `set_base_prompt()` follows at once; for both
+     vendors `set_base_prompt()` runs again before `save_config()`. Without it the push ends in `ReadTimeout` although
+     the device applied the command. Tests: `tests/test_deploy_rename_prompt.py` (real Netmiko drivers, emulated CLI).
    - **Job lifecycle:** `_finish` sets `job.done = True` in a `finally`, so the SSE stream always ends even when the
      final SQLite write fails or the worker crashes. `_JOBS` is bounded (`MAX_JOBS = 200`): the oldest **finished**
      jobs are evicted, running jobs are kept (the full log stays in SQLite). At startup (`main.py` lifespan)
@@ -507,7 +512,7 @@ tests/
   test_showrun_boilerplate.py            (`show running-config` header lines)
   test_env_isolation.py     (no LLM/DB env var or local .env reaches a test)
   # modules and services
-  test_batch.py  test_deploy.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
+  test_batch.py  test_deploy.py  test_deploy_rename_prompt.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
   test_topology_advisory_upgrade.py      (direction, stubs, audit, tailored advisory: rules, API, UI)
   test_topology_layers.py   (module 7 layer filter, cross-layer links, label spacing, diagram look, details card)
   # web UI
@@ -570,7 +575,7 @@ copy .env.example .env                                   # then fill in LLM_* if
   `safe_settings()` (defaults, empty API key). A developer's real key can therefore never make a test reach a real
   LLM; a test that needs AI must inject a fake translator explicitly. `tests/test_env_isolation.py` guards this.
 - JS harness tests in `tests/js/` are skipped automatically when Node is not installed.
-- **Baseline: `2345 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
+- **Baseline: `2350 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
   test red is not done.
 
 ## 11. Development methodology
@@ -593,8 +598,8 @@ copy .env.example .env                                   # then fill in LLM_* if
 
 ## 12. EVE-NG live validation: status and what still depends on it
 
-Everything above is verified by unit/behavioural tests with **simulated** devices only (fake Netmiko, fake AI). No
-command has been pushed to a real Cisco or Huawei image yet. A teammate picking this up for lab testing:
+Everything above is verified by unit/behavioural tests with **simulated** devices only (fake Netmiko, fake AI). The
+exception is one first live push (2026-12-15, results below). A teammate picking this up for lab testing:
 
 1. **Choose the images first.** Live behaviour depends on the EVE-NG images selected, and the choice is still open:
    a Cisco image (IOS-XE / IOSv-L2 / Catalyst 9000v) and a Huawei VRP image. Several Huawei rules target VRP
@@ -617,6 +622,12 @@ command has been pushed to a real Cisco or Huawei image yet. A teammate picking 
    - Advisory-only items the admin must apply by hand (`stelnet server enable`, `dhcp enable`, SNMPv3 users,
      `crypto key generate rsa`, credentials) and the behaviour after they are applied.
    - Startup recovery after stopping the server mid-push (row becomes `failed` with the interrupted message).
+   **Results so far** (EVE-NG CE 6.2.0-4): Huawei **USG6000V** (VRP5) accepted SSH login, `config_mode()`, 4 loopback
+   commands and `save_config()` through module 4, then a 17-command `rule_only` conversion from Cisco (`sysname`, loopback,
+   `GigabitEthernet1/0/1` address, single-area OSPF, static route) with no CLI error, prompt renamed, saved. This shows
+   syntax acceptance only: no OSPF adjacency or traffic was tested, and every Cisco image is still untested. Its
+   `GigabitEthernet0/0/0` (management) is in `vpn-instance default`, so global routes cannot use that subnet. The AR1000v 5.170 image at hand never reached a CLI. NE40E is VRP8 and needs
+   `commit`, which the `huawei` device type does not send, so it is not a usable target yet.
 4. **Report** per image: commands sent, CLI errors seen, whether save ran, and any rule output the device rejected.
    A rejected RULE/SYSTEM line is a rule bug: add a failing test first (§11), then fix the rule. Do not loosen the
    deploy filter, provenance labels or security gates to make a lab run pass.

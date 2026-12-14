@@ -3,6 +3,8 @@ uvicorn[standard]
 jinja2
 python-multipart
 netmiko
+# Paramiko 5 dropped SHA-1 key exchange / ssh-rsa, the only ones the EVE-NG Huawei USG6000V (VRP5) offers
+paramiko>=4.0,<5.0
 pydantic
 pydantic-settings
 python-dotenv

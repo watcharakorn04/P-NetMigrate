@@ -21,6 +21,7 @@ soon as the connection is made.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import uuid
@@ -299,12 +300,34 @@ def is_cli_error(line: str) -> bool:
     return any(m in low for m in _CLI_ERROR_MARKERS)
 
 
+# Commands that change the device name, and with it the prompt Netmiko waits for.
+_RENAME_RE = re.compile(r"^\s*(?:(?:undo|no)\s+)?(?:sysname|hostname)\b", re.IGNORECASE)
+
+
+def _send_one(conn: Any, command: str, device_type: str) -> str:
+    """Send one configuration command inside the open configuration session.
+
+    Netmiko reads until the prompt it learned at login. After a rename that prompt never comes back,
+    so on Huawei a rename waits for the closing `]` of any system-view prompt and the new name is
+    learned at once. (Cisco configuration prompts already end in `#`, Netmiko's default terminator.)
+    """
+    options: dict[str, Any] = {"enter_config_mode": False, "exit_config_mode": False}
+    rename = device_type == "huawei" and bool(_RENAME_RE.match(command))
+    if rename:
+        options["terminator"] = r"\]"
+    output = conn.send_config_set([command], **options)
+    if rename:
+        conn.set_base_prompt()
+    return str(output or "")
+
+
 def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[str]) -> None:
     host = params.get("host", "")
     try:
         if ConnectHandler is None:
             raise RuntimeError("netmiko is not installed")
         job.log("INFO", f"connecting to {host}:{params.get('port')} via SSH ({params['device_type']})")
+        device_type = params["device_type"]
         conn = ConnectHandler(**params)
         params.clear()  # drop the credentials as soon as the session exists
         errors = 0
@@ -317,9 +340,9 @@ def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[s
             try:
                 for c in commands:
                     job.log("COMMAND", c)
-                    output = conn.send_config_set([c], enter_config_mode=False, exit_config_mode=False)
+                    output = _send_one(conn, c, device_type)
                     sent += 1
-                    for line in str(output or "").splitlines():
+                    for line in output.splitlines():
                         if not is_cli_error(line):
                             continue
                         errors += 1
@@ -340,6 +363,8 @@ def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[s
                                  "configuration on the device and roll back if needed")
             else:
                 try:
+                    if any(_RENAME_RE.match(c) for c in commands):
+                        conn.set_base_prompt()  # save_config() waits for the (new) exec prompt
                     conn.save_config()
                     job.log("INFO", "configuration saved")
                 except Exception:
