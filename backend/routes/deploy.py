@@ -73,6 +73,7 @@ def api_deploy_run(req: RunRequest, db: Database = Depends(get_db)) -> dict:
     if not req.confirm:
         raise HTTPException(status_code=400, detail="confirmation required: review the command list and confirm")
     blocked: list[str] = []
+    confirmed: list[str] = []
     if req.conversion_id is not None:
         rec = history.get_conversion(db, req.conversion_id)
         if rec is None:
@@ -87,7 +88,8 @@ def api_deploy_run(req: RunRequest, db: Database = Depends(get_db)) -> dict:
                        "tick the review acknowledgement to continue",
             )
         blocked = plan.blocked_texts
-    commands, removed = deploy.final_commands(req.commands, req.vendor, blocked)
+        confirmed = plan.commands
+    commands, removed = deploy.final_commands(req.commands, req.vendor, blocked, confirmed)
     device = None
     if req.device_id is not None:
         device = inv.get_device(db, req.device_id)

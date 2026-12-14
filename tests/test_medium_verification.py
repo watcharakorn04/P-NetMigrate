@@ -10,7 +10,8 @@
      ip ssh authentication-retries <n> -> ssh server authentication-retries <n> (never ssh server retry)
      login local (line vty / line con) -> authentication-mode aaa              (never authentication-mode local)
      ip dhcp snooping vlan <list>      -> vlan <id> / dhcp snooping enable / quit per VLAN
-     spanning-tree bpduguard enable    -> "ไม่ต้องใช้คำสั่งนี้" inside interface / port-group;
+     spanning-tree bpduguard enable    -> intentional "แปลงไม่ได้" inside interface / port-group (no
+                                          per-port BPDU guard on Huawei, not a target default);
                                           stp bpdu-protection only at system-view level
      switchport port-security maximum <n> -> port-security max-mac-num <n>
 3. The Huawei AI prompt (ai_only) states the same constraints.
@@ -404,13 +405,14 @@ class TestBpduProtection:
             "interface range GigabitEthernet0/1 - 4\n spanning-tree portfast\n spanning-tree bpduguard enable\n",
         ],
     )
-    def test_interface_level_is_not_needed(self, src):
+    def test_interface_level_is_intentional_unconverted(self, src):
         result = c2h(src)
         assert all("bpdu-protection" not in l for l in self._inside_blocks(result))
-        notes = _not_needed(result, "spanning-tree bpduguard enable")
+        notes = comments_with(result, "spanning-tree bpduguard enable")
+        assert notes and all(n.provenance is Provenance.UNCONVERTED for n in notes)
         assert REASON_BPDUGUARD_INTERFACE in notes[0].text
         assert "system-view" in REASON_BPDUGUARD_INTERFACE
-        assert not result.unconverted_items
+        assert [i.command for i in result.unconverted_items] == ["spanning-tree bpduguard enable"]
         assert has_cmd(result, "stp edged-port enable")
 
     def test_interface_level_never_sent_to_ai(self):
@@ -484,8 +486,10 @@ class TestPortSecurity:
 
 class TestMediumConfigHybrid:
     def test_fully_converted_by_rules(self):
+        """Everything converts except the per-port BPDU guard lines (intentional "แปลงไม่ได้")."""
         result = c2h(MEDIUM)
-        assert not result.unconverted_items, result.annotated_text
+        assert {i.command for i in result.unconverted_items} == {"spanning-tree bpduguard enable"},             result.annotated_text
+        assert all(i.reason == REASON_BPDUGUARD_INTERFACE for i in result.unconverted_items)
 
     def test_hybrid_sends_nothing_to_ai(self):
         fake = FakeAI(["rsa local-key-pair create"])

@@ -18,7 +18,8 @@
   ip dhcp snooping trust                  <-> dhcp snooping trusted              (D)
   no ip dhcp snooping trust               <-> undo dhcp snooping trusted         (D)
   spanning-tree bpduguard enable (interface / interface range)
-                                           -> "ไม่ต้องใช้คำสั่งนี้": on Huawei S-series
+                                           -> intentional "แปลงไม่ได้" (not a target default, the
+                                              per-port protection is lost): on Huawei S-series
                                               `stp bpdu-protection` is a system-view command that
                                               protects every `stp edged-port enable` port; it is
                                               never written inside interface / port-group views
@@ -28,7 +29,7 @@
   (Huawei, inside `vlan <id>`) arp anti-attack check user-bind enable
                                 -> Cisco ip arp inspection vlan <list> (S, one global line)
   (Huawei, inside `vlan <id>`) ip source check user-bind enable
-                                -> "ไม่ต้องใช้คำสั่งนี้" (REASON_IPSG_VLAN: Cisco IPSG is per interface;
+                                -> intentional "แปลงไม่ได้" (REASON_IPSG_VLAN: Cisco IPSG is per interface;
                                    `ip verify source` is invalid in Cisco `vlan <id>` mode)
   stp edged-port disable                 <-> no spanning-tree portfast           (D)
   ip source check user-bind enable       <-> ip verify source  (interface)       (D)
@@ -77,7 +78,9 @@ from backend.core.rules.base import (
 D, T = SyntaxCategory.DIRECT, SyntaxCategory.TRANSFORM
 MIN_VLAN, MAX_VLAN = 1, 4094
 
-REASON_IPSG_VLAN = (
+# Not a target default: the VLAN loses IP Source Guard unless the admin configures the ports, so the
+# line is intentional "แปลงไม่ได้" (pre-scan does not count it as covered; hybrid never auto-sends it).
+REASON_IPSG_VLAN = reason_intentional(
     "IP Source Guard ของ Cisco ตั้งได้เฉพาะที่ interface (ip verify source) ไม่มีใน vlan <id> mode "
     "(% Invalid input detected) — กรุณาสั่ง ip verify source ที่พอร์ต access ของ VLAN นี้เอง "
     "/ Cisco IP Source Guard is per interface only: apply 'ip verify source' on the access ports of this VLAN"
@@ -95,10 +98,12 @@ REASON_NONEGOTIATE = (
     "Huawei VRP ไม่มีโปรโตคอล DTP จึงไม่ต้องปิดการเจรจา trunk "
     "(ห้ามแปลงเป็น undo negotiation auto ซึ่งเป็นการปิด auto-negotiation ความเร็ว/duplex ของพอร์ต)"
 )
-REASON_BPDUGUARD_INTERFACE = (
-    "Huawei S-series ใช้ stp bpdu-protection เป็นคำสั่งระดับ system-view เท่านั้น "
+# Not a target default: Huawei has no per-port BPDU guard and does not protect ports unless
+# `stp bpdu-protection` is set, so the line is intentional "แปลงไม่ได้", never "ไม่ต้องใช้คำสั่งนี้".
+REASON_BPDUGUARD_INTERFACE = reason_intentional(
+    "Huawei S-series ไม่มี BPDU guard รายพอร์ต — stp bpdu-protection เป็นคำสั่งระดับ system-view เท่านั้น "
     "(ป้องกันทุกพอร์ตที่ตั้ง stp edged-port enable) จึงไม่ใส่ไว้ใน interface/port-group — "
-    "หากต้องการให้ตั้ง stp bpdu-protection ที่ system-view "
+    "หากต้องการให้ตั้ง stp bpdu-protection ที่ system-view เอง "
     "(ต้นทาง Cisco: spanning-tree portfast bpduguard default ระบบแปลงให้อัตโนมัติ)"
 )
 REASON_STORM_FRACTION = reason_intentional(
@@ -231,7 +236,7 @@ def _vlan_dai(m: re.Match, line: Line, ctx: ParseContext, vlan: VlanIR) -> None:
 
 
 def _vlan_ipsg(m: re.Match, line: Line, ctx: ParseContext, vlan: VlanIR) -> None:
-    ctx.not_needed(line, REASON_IPSG_VLAN, vlan.notes)
+    ctx.unconverted(line, REASON_IPSG_VLAN, vlan.notes)
 
 
 _HUAWEI_VLAN_CHILD = compile_rules(
@@ -344,8 +349,8 @@ def _not_needed_nonegotiate(m, line, ctx, iface):
     ctx.not_needed(line, REASON_NONEGOTIATE, iface.notes)
 
 
-def _not_needed_bpduguard(m, line, ctx, iface):
-    ctx.not_needed(line, REASON_BPDUGUARD_INTERFACE, iface.notes)
+def _unconverted_bpduguard(m, line, ctx, iface):
+    ctx.unconverted(line, REASON_BPDUGUARD_INTERFACE, iface.notes)
 
 
 def _flag(attr: str, value: bool = True):
@@ -496,7 +501,7 @@ CISCO_SWITCHPORT_RULES = compile_rules(
         (r"^spanning-tree\s+portfast(\s+edge)?$", _stp_edge),
         (r"^no\s+spanning-tree\s+portfast(\s+edge)?$", _stp_edge_off),
         (r"^ip\s+verify\s+source$", _flag("ip_source_guard")),
-        (r"^spanning-tree\s+bpduguard\s+enable$", _not_needed_bpduguard),
+        (r"^spanning-tree\s+bpduguard\s+enable$", _unconverted_bpduguard),
         (r"^switchport\s+port-security$", _flag("port_security")),
         (r"^switchport\s+port-security\s+maximum\s+(\d+)$", _port_security_max),
         (r"^switchport\s+port-security\s+violation\s+(protect|restrict|shutdown)$", _port_security_action),

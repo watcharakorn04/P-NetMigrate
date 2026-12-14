@@ -31,6 +31,9 @@
                                               bare `snmp-server engineID local`, see cisco_iosxe.guard_snmp_engine_id)
   logging synchronous (top level or inside  -> "ไม่ต้องใช้คำสั่งนี้" (VRP does not interrupt
     any line block, even an unclaimed one)      typed CLI input with logs by default)
+  Building configuration... / Current configuration : <n> bytes / version <x>
+                                           -> "ไม่ต้องใช้คำสั่งนี้" (`show running-config` output
+                                              boilerplate, not configuration intent)
   "!" comment                             <-> "#" comment             (D, comment prefix)
   banner login <d>text<d>                 <-> header login information <d>text<d>   (T)
   banner motd <d>text<d>                  <-> header shell information <d>text<d>   (T)
@@ -89,6 +92,9 @@ REASON_SNMP_SYS_INFO_VERSION = (
 )
 REASON_SERVICE_PASSWORD_ENCRYPTION = (
     "Huawei VRP เข้ารหัสรหัสผ่านที่ตั้งด้วย cipher ให้อัตโนมัติเป็นค่าเริ่มต้นอยู่แล้ว"
+)
+REASON_SHOW_RUN_BOILERPLATE = (
+    "บรรทัดหัวข้อจากผลลัพธ์ show running-config ไม่ใช่คำสั่งตั้งค่า"
 )
 
 # Cisco lines that are redundant on Huawei wherever they appear: at top level and inside
@@ -225,6 +231,9 @@ cisco_system = _system_handler(
         (_regex(r"^enable$"), _not_needed(REASON_ENABLE)),
         (_regex(r"^service\s+password-encryption$"), _not_needed(REASON_SERVICE_PASSWORD_ENCRYPTION)),
         (_regex(r"^aaa\s+new-model$"), _not_needed(REASON_AAA_NEW_MODEL)),
+        (_regex(r"^building\s+configuration\s*\.\.\.$"), _not_needed(REASON_SHOW_RUN_BOILERPLATE)),
+        (_regex(r"^current\s+configuration\s*:\s*\d+\s+bytes$"), _not_needed(REASON_SHOW_RUN_BOILERPLATE)),
+        (_regex(r"^version\s+\d+(\.\w+)*$"), _not_needed(REASON_SHOW_RUN_BOILERPLATE)),
         (lambda body: cisco_not_needed_reason(body) is not None,
          lambda ctx, line: ctx.not_needed(line, cisco_not_needed_reason(line.body), ctx.ir.notes)),
         (_regex(r"^(wr(ite)?(\s+mem(ory)?)?|copy\s+run(ning-config)?\s+start(up-config)?)$"), _mark("save", T)),

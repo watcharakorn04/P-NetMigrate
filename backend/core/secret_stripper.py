@@ -36,6 +36,7 @@ _RULES: list[tuple[re.Pattern[str], str]] = [
     (r"^neighbor\s+\S+\s+password\b", "รหัสผ่าน BGP neighbor"),
     (r"^ip\s+ospf\s+(message-digest-key|authentication-key)\b", "คีย์ยืนยันตัวตน OSPF"),
     (r"^(vrrp|standby)\s+\d+\s+authentication\b", "คีย์ยืนยันตัวตน VRRP/HSRP"),
+    (r"^glbp\s+\d+\s+authentication\b", "คีย์ยืนยันตัวตน GLBP"),
     (r"^ntp\s+authentication-key\b", "คีย์ยืนยันตัวตน NTP"),
     (r"^crypto\s+(key|isakmp\s+key|pki)\b", "คีย์เข้ารหัส (crypto key)"),
     (r"^key-string\b", "key-string"),
@@ -46,6 +47,8 @@ _RULES: list[tuple[re.Pattern[str], str]] = [
     (r"^set\s+authentication\s+password\b", "รหัสผ่าน VTY/Console"),
     (r"^snmp-agent\s+(community|usm-user|target-host)\b", "SNMP community/user"),
     (r"^peer\s+\S+\s+password\b", "รหัสผ่าน BGP peer"),
+    # IS-IS: any domain / interface authentication mode carries a key (or a keychain name).
+    (r"^(isis\s+|domain-)authentication-mode\b", "คีย์ยืนยันตัวตน IS-IS"),
     (r"^(ospf\s+|area-)?authentication-mode\s+(md5|hmac-sha256|simple|keychain)\b", "คีย์ยืนยันตัวตน OSPF"),
     (r"^rip\s+authentication-mode\s+(md5|hmac-sha256|simple)\b", "คีย์ยืนยันตัวตน RIP"),
     (r"^vrrp\s+vrid\s+\d+\s+authentication-mode\b", "คีย์ยืนยันตัวตน VRRP"),

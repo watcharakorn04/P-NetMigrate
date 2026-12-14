@@ -241,6 +241,74 @@ class TestHybrid:
         assert any(l.is_comment and l.text.startswith("! [มาจาก AI") for l in result.lines)
 
 
+# ----------------------------------------------------------------------------- H3: eligibility everywhere
+
+# Line 2: rule-converted, 3: "not supported" (peer group), 4: out of scope (route-map),
+# 5: REASON_BAD_VALUE, 6: intentional (redistribute without metric), 7: no rule (eligible),
+# 8: REASON_UNKNOWN_IF, 10: REASON_BAD_VALUE, 11: no rule (eligible).
+INELIGIBLE = (
+    "router bgp 65001\n"                                        # 1
+    " neighbor 10.0.0.2 remote-as 65002\n"                      # 2
+    " neighbor PG peer-group\n"                                 # 3
+    " neighbor 10.0.0.3 route-map RM in\n"                      # 4
+    " neighbor 10.0.0.9 remote-as 99999999999\n"                # 5
+    " redistribute static\n"                                    # 6
+    " bgp bestpath med confed\n"                                # 7
+    "ip route 10.1.0.0 255.255.0.0 Foo0/1\n"                     # 8
+    "interface GigabitEthernet0/0/5\n"                           # 9
+    " storm-control broadcast level 0\n"                        # 10
+    " speed 100\n"                                              # 11
+)
+NEVER_AUTO = {3: "peer-group", 4: "route-map RM", 5: "99999999999", 6: "redistribute static",
+              8: "Foo0/1", 10: "storm-control broadcast level 0"}
+
+
+class TestHybridEligibility:
+    def test_bad_value_and_unknown_interface_are_not_auto_eligible(self):
+        from backend.core.rules.base import REASON_BAD_VALUE, REASON_UNKNOWN_IF, auto_ai_eligible
+        assert not auto_ai_eligible(REASON_BAD_VALUE)
+        assert not auto_ai_eligible(REASON_UNKNOWN_IF)
+
+    def test_hybrid_never_auto_sends_ineligible_lines(self):
+        llm = FakeLLM(echo_items())
+        result = convert(INELIGIBLE, C, H, mode=HYBRID, translator=llm.translator())
+        for text in NEVER_AUTO.values():
+            assert text not in llm.sent, text
+        assert result.ai_sent_line_numbers == [7, 11]
+        unconverted = {i.line_no for i in result.unconverted_items}
+        assert set(NEVER_AUTO) <= unconverted
+        kept = [l.text for l in result.lines if l.provenance is Provenance.UNCONVERTED]
+        for text in NEVER_AUTO.values():
+            assert any(text in t for t in kept), text
+
+    def test_complex_command_block_respects_auto_ai_eligible(self):
+        llm = FakeLLM(echo_items())
+        result = convert(INELIGIBLE, C, H, mode=HYBRID, translator=llm.translator(), complex_commands=["router bgp"])
+        payload = FakeLLM.user_payload(llm.requests[0])
+        sent = [l.strip() for item in payload["items"] for l in item["lines"]]
+        # the whole BGP block goes to AI, except the lines hybrid may never send on its own
+        assert "router bgp 65001" in sent and "neighbor 10.0.0.2 remote-as 65002" in sent
+        assert "bgp bestpath med confed" in sent
+        for text in NEVER_AUTO.values():
+            assert text not in llm.sent, text
+        assert result.ai_sent_line_numbers == [1, 2, 7, 11]
+        # ineligible lines inside the complex block stay "แปลงไม่ได้" (rule result kept)
+        unconverted = {i.line_no for i in result.unconverted_items}
+        assert set(NEVER_AUTO) <= unconverted
+        kept = [l.text for l in result.lines if l.provenance is Provenance.UNCONVERTED]
+        for no in (3, 4, 5, 6):
+            assert any(NEVER_AUTO[no] in t for t in kept), NEVER_AUTO[no]
+        # the converted part of the complex block is replaced by AI output
+        assert "AI-router bgp 65001" in ai_cmds(result)
+
+    def test_ineligible_lines_remain_available_for_manual_selection(self):
+        llm = FakeLLM(echo_items())
+        result = convert_selected(INELIGIBLE, C, H, sorted(NEVER_AUTO), llm.translator())
+        for text in NEVER_AUTO.values():
+            assert text in llm.sent, text
+        assert result.ai_sent_line_numbers == sorted(NEVER_AUTO)
+
+
 # ----------------------------------------------------------------------------- ai_only
 
 

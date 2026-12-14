@@ -6,6 +6,7 @@ is what the pre-scan analyzer reports and what the mode engine uses for AI fallb
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Iterable, Optional, Union
 
@@ -56,10 +57,91 @@ def _banner_text_lines(numbered: list[tuple[int, str]], start: int, delimiter: s
             return out
     return None
 
+# --- Flat (unindented) interface views -------------------------------------------------------
+# Hand-typed or flattened configs often write interface sub-commands at column 0. Pasted into the
+# device they still run in interface mode, so they belong to the interface above them. Only
+# interface views are tracked, and only commands that exist solely in interface view are adopted
+# (an allow-list, never a guess): anything else (a global command, another view header, the exit
+# word, a `!`/`#` separator or a blank line) ends the interface context, as on the device.
+_FLAT_IF_HEADER = {
+    Vendor.CISCO_IOS_XE: re.compile(r"^interface\s+\S", re.IGNORECASE),
+    Vendor.HUAWEI_VRP: re.compile(r"^(?:interface\s+\S|port-group\s+\S)", re.IGNORECASE),
+}
+_FLAT_NEGATION = {
+    Vendor.CISCO_IOS_XE: re.compile(r"^no\s+", re.IGNORECASE),
+    Vendor.HUAWEI_VRP: re.compile(r"^undo\s+", re.IGNORECASE),
+}
+_FLAT_IF_CHILD = {
+    Vendor.CISCO_IOS_XE: re.compile(
+        r"^(?:description\b|shutdown$|switchport\b|channel-group\s|channel-protocol\s|standby\s|vrrp\s|"
+        r"storm-control\s|speed\b|duplex\b|mtu\b|bandwidth\b|delay\b|encapsulation\b|keepalive\b|"
+        r"negotiation\b|load-interval\b|power\s+inline\b|cdp\s+enable$|lldp\s+(?:transmit|receive)$|"
+        r"udld\s+port\b|media-type\b|carrier-delay\b|flowcontrol\b|clock\s+rate\b|ppp\b|"
+        r"service-policy\s+(?:input|output)\b|mls\s+qos\s+(?:trust|cos)\b|snmp\s+trap\s+link-status|"
+        r"logging\s+event\s+link-status|"
+        r"ip\s+(?:address|helper-address|ospf|access-group|verify\s+source|unnumbered|redirects|"
+        r"unreachables|proxy-arp|mtu|policy\s+route-map)\b|"
+        r"ip\s+nat\s+(?:inside|outside)$|"
+        r"ip\s+(?:dhcp\s+snooping|arp\s+inspection)\s+(?:trust|limit)\b|"
+        r"spanning-tree\s+(?:portfast(?:\s+(?:edge|trunk|disable))*$|bpduguard\b|bpdufilter\b|guard\b|"
+        r"cost\b|port-priority\b|link-type\b|vlan\s+\S+\s+(?:cost|port-priority)\b))",
+        re.IGNORECASE,
+    ),
+    Vendor.HUAWEI_VRP: re.compile(
+        r"^(?:description\b|shutdown$|portswitch$|group-member\s|port\s+(?:link-type|default|trunk|hybrid)\b|"
+        r"ip\s+(?:address|source\s+check)\b|eth-trunk\s+\d+$|mode\s+(?:lacp|manual)\b|port-security\b|"
+        r"voice-vlan\s+\d+\s+enable$|dhcp\s+snooping\s+trusted$|dhcp\s+select\s+relay$|"
+        r"dhcp\s+relay\s+server-ip\b|arp\s+anti-attack\s+check\s+user-bind\s+trust$|storm-control\s|"
+        r"vrrp\s+vrid\s|ospf\s+(?:network-type|cost|timer|dr-priority|enable)\b|"
+        r"stp\s+(?:edged-port\s+(?:enable|disable)$|bpdu-filter\b|cost\b|port\s+priority\b|"
+        r"root-protection$|loop-protection$)|"
+        r"traffic-filter\s+(?:inbound|outbound)\b|traffic-policy\s+\S+\s+(?:inbound|outbound)$|"
+        r"speed\b|duplex\b|negotiation\s+auto$|mtu\b|jumboframe\b|link-protocol\b|port-isolate\s+enable\b|"
+        r"load-balance\b|lacp\s+priority\b|trust\s+(?:dscp|8021p)\b)",
+        re.IGNORECASE,
+    ),
+}
+
+
+def _is_flat_interface_child(body: str, vendor: Vendor) -> bool:
+    command = _FLAT_NEGATION[vendor].sub("", body, count=1)
+    return _FLAT_IF_CHILD[vendor].match(command) is not None
+
+
+def _adopt_flat_interface_children(
+    entries: list[tuple[int, str, int]], base: int, breaks: set[int], vendor: Vendor,
+    closed: set[int],
+) -> list[tuple[int, str, int]]:
+    """Re-indent column-0 interface sub-commands that follow a top-level interface header (with or
+    without indented children above them) so they stay in that interface block. `breaks` holds the
+    entry positions preceded by a separator/blank line; `closed` holds header lines that never take
+    children (multi-line banners)."""
+    out: list[tuple[int, str, int]] = []
+    open_view = False
+    child_indent: Optional[int] = None
+    for pos, (no, body, indent) in enumerate(entries):
+        if pos in breaks:
+            open_view = False
+        rel = indent - base
+        if rel > 0:
+            if open_view and child_indent is None:
+                child_indent = rel
+            out.append((no, body, indent))
+            continue
+        if no not in closed and _FLAT_IF_HEADER[vendor].match(body):
+            open_view, child_indent = True, None
+        elif open_view and no not in closed and _is_flat_interface_child(body, vendor):
+            indent = base + (child_indent or 1)
+        else:
+            open_view = False
+        out.append((no, body, indent))
+    return out
+
 
 def _build_tree(source: Source, ctx: ParseContext) -> list[Block]:
     entries: list[tuple[int, str, int]] = []  # (line_no, body, indent)
     banner_children: dict[int, list[tuple[int, str]]] = {}  # banner header line -> text lines
+    breaks: set[int] = set()  # positions in `entries` preceded by a blank / separator line
     numbered = _numbered(source)
     skip_until = -1
     for idx, (no, raw) in enumerate(numbered):
@@ -88,9 +170,12 @@ def _build_tree(source: Source, ctx: ParseContext) -> list[Block]:
         # through is never stored anywhere (not even as a note) so it cannot reach output.
         if not body or contains_secret(body):
             ctx.status[no] = LineStatus(LineKind.IGNORED, "")
+            if not body:
+                breaks.add(len(entries))
             continue
         comment = comment_body(body, ctx.vendor)
         if comment is not None:
+            breaks.add(len(entries))
             ctx.status[no] = LineStatus(LineKind.IGNORED, body)
             if comment:
                 ctx.ir.comments.append(
@@ -100,6 +185,7 @@ def _build_tree(source: Source, ctx: ParseContext) -> list[Block]:
         entries.append((no, body, len(text) - len(text.lstrip())))
 
     base = min((indent for _, _, indent in entries), default=0)  # tolerate uniformly indented pastes
+    entries = _adopt_flat_interface_children(entries, base, breaks, ctx.vendor, set(banner_children))
     roots: list[Block] = []
     stack: list[Block] = []
     for no, body, indent in entries:

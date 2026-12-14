@@ -3,6 +3,7 @@
 These tests must never be weakened or skipped.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -257,3 +258,108 @@ class TestHealth:
     def test_whitespace_only_key_counts_as_missing(self, client):
         _with_key("   ")
         assert client.get("/api/health").json()["llm_api_key_configured"] is False
+
+
+# --------------------------------------------------------------------------- H1: GLBP / IS-IS credentials
+
+GLBP_ISIS_CISCO = (
+    "hostname R1\n"
+    "interface Vlan10\n"
+    " ip address 10.0.10.2 255.255.255.0\n"
+    " glbp 10 ip 10.0.10.1\n"
+    " glbp 10 authentication md5 key-string GlbpMd5Key91\n"
+    " glbp 20 authentication text GlbpTextPw92\n"
+    " glbp 30 authentication md5 key-chain GlbpChain90\n"
+    "ip http server\n"
+)
+GLBP_ISIS_HUAWEI = (
+    "sysname R2\n"
+    "isis 1\n"
+    " domain-authentication-mode md5 IsisDomKey93\n"
+    " domain-authentication-mode simple plain IsisDomPlain94\n"
+    " area-authentication-mode simple plain IsisAreaPlain95\n"
+    "interface GigabitEthernet0/0/1\n"
+    " isis authentication-mode simple plain IsisIfPlain96\n"
+    " isis authentication-mode md5 IsisIfMd5Key97\n"
+    " isis authentication-mode hmac-sha256 key-id 1 IsisHmac98\n"
+    " isis authentication-mode keychain IsisChain99\n"
+    "lldp enable\n"
+)
+GLBP_ISIS_CISCO_SECRETS = ["GlbpMd5Key91", "GlbpTextPw92", "GlbpChain90"]
+GLBP_ISIS_HUAWEI_SECRETS = ["IsisDomKey93", "IsisDomPlain94", "IsisAreaPlain95", "IsisIfPlain96", "IsisIfMd5Key97",
+                            "IsisHmac98", "IsisChain99"]
+
+
+class TestGlbpIsisCredentials:
+    @pytest.mark.parametrize(
+        "line",
+        [
+            " glbp 10 authentication md5 key-string GlbpMd5Key91",
+            " glbp 10 authentication md5 key-string 7 0822455D0A16",
+            " glbp 20 authentication text GlbpTextPw92",
+            " glbp 30 authentication md5 key-chain GlbpChain90",
+            "GLBP 1 AUTHENTICATION TEXT Upper1",
+            "! glbp 10 authentication text InComment1",
+            " domain-authentication-mode md5 IsisDomKey93",
+            " domain-authentication-mode simple plain IsisDomPlain94",
+            " domain-authentication-mode hmac-sha256 key-id 1 X1",
+            " area-authentication-mode simple plain IsisAreaPlain95",
+            " isis authentication-mode simple plain IsisIfPlain96",
+            " isis authentication-mode md5 IsisIfMd5Key97",
+            " isis authentication-mode hmac-sha256 key-id 1 IsisHmac98",
+            " isis authentication-mode keychain IsisChain99",
+            "# isis authentication-mode simple plain InComment2",
+        ],
+    )
+    def test_each_form_detected(self, line):
+        assert contains_secret(line), line
+
+    @pytest.mark.parametrize("line", [" glbp 10 ip 10.0.10.1", " glbp 10 priority 110", " glbp 10 preempt",
+                                      "isis 1", " isis enable 1"])
+    def test_non_secret_glbp_isis_lines_kept(self, line):
+        assert not contains_secret(line), line
+
+    @pytest.mark.parametrize("text, vendor, secrets, expected", [
+        (GLBP_ISIS_CISCO, Vendor.CISCO_IOS_XE, GLBP_ISIS_CISCO_SECRETS, [5, 6, 7]),
+        (GLBP_ISIS_HUAWEI, Vendor.HUAWEI_VRP, GLBP_ISIS_HUAWEI_SECRETS, [3, 4, 5, 7, 8, 9, 10]),
+    ])
+    def test_strip_secrets_removes_lines_and_leaks_nothing(self, text, vendor, secrets, expected):
+        result = strip_secrets(text, vendor)
+        assert result.stripped_line_numbers == expected
+        output = _all_output(result)
+        for secret in secrets:
+            assert secret not in output, secret
+
+
+class TestGlbpIsisEndToEnd:
+    """No GLBP / IS-IS credential reaches converted output, an AI payload or the history DB."""
+
+    CASES = [
+        (GLBP_ISIS_CISCO, Vendor.CISCO_IOS_XE, Vendor.HUAWEI_VRP, GLBP_ISIS_CISCO_SECRETS),
+        (GLBP_ISIS_HUAWEI, Vendor.HUAWEI_VRP, Vendor.CISCO_IOS_XE, GLBP_ISIS_HUAWEI_SECRETS),
+    ]
+
+    @pytest.mark.parametrize("mode", [ConversionMode.RULE_ONLY, ConversionMode.HYBRID, ConversionMode.AI_ONLY])
+    @pytest.mark.parametrize("text, source, target, secrets", CASES)
+    def test_output_payload_and_history_hold_zero_secrets(self, db, mode, text, source, target, secrets):
+        from backend.core.engine import convert
+        from backend.core.prescan import prescan_config
+        from backend.services import history_service as history
+        from tests.test_ai_hybrid import FakeLLM, echo_items
+
+        llm = FakeLLM(echo_items() if mode is ConversionMode.HYBRID else (lambda p: {"lines": ["hostname X"]}))
+        translator = None if mode is ConversionMode.RULE_ONLY else llm.translator()
+        result = convert(text, source, target, mode=mode, translator=translator)
+        if mode is not ConversionMode.RULE_ONLY:
+            assert llm.requests, "AI was expected to be called"
+        everything = result.text + result.annotated_text + "\n".join(result.warnings + result.notices)
+        everything += "\n".join(f"{i.line_no} {i.command} {i.reason}" for i in result.unconverted_items)
+        rid = history.record_conversion(db, text, result, prescan_config(text, source, target))
+        with db.connect() as conn:
+            row = dict(conn.execute("SELECT * FROM conversions WHERE id = ?", (rid,)).fetchone())
+        stored = json.dumps(row, ensure_ascii=False)
+        for secret in secrets:
+            assert secret not in llm.sent, secret
+            assert secret not in everything, secret
+            assert secret not in stored, secret
+        assert result.secret_stripped_count == len(secrets)

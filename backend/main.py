@@ -27,7 +27,7 @@ from backend.db import Database, database_for
 from backend.deps import get_db, get_translator
 from backend.i18n import normalize_lang, provenance_label, translate_message
 from backend.routes import batch, deploy, hardware, history, inventory, settings_page, topology
-from backend.services import history_service
+from backend.services import deploy_service, history_service
 from backend.services.ai_translator import Translator
 from backend.services.mode_selector import mode_availability, resolve_mode
 from backend.web import LANG_COOKIE, STATIC_DIR, NAV_MODULES, decode_upload, page_lang, parse_direction, parse_mode, render_page
@@ -39,7 +39,8 @@ __all__ = ["app", "get_translator", "get_db", "NAV_MODULES", "LANG_COOKIE"]
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    database_for(get_settings().database_url)  # create the SQLite file + tables on startup
+    db = database_for(get_settings().database_url)  # create the SQLite file + tables on startup
+    deploy_service.recover_interrupted_deployments(db)  # `running` rows left by a previous process
     yield
 
 

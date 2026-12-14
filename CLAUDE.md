@@ -8,7 +8,24 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete, `ASSET_VERSION = "0.6.19"`.** Milestones 1–5 are done and **2063 `pytest` tests pass**.
+**Status: feature-complete, `ASSET_VERSION = "0.6.19"`.** Milestones 1–5 are done and the baseline is
+**2,203 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2203 passed`; the Node harnesses in `tests/js/`
+are skipped automatically without Node). Live EVE-NG validation has **not** been done yet (see §12).
+Branch `fix/audit-hardening-by-farm` (on top of v0.6.19, backend/tests only, no UI change, so `ASSET_VERSION` is
+unchanged) adds:
+- test environment isolation (`tests/conftest.py`, `tests/test_env_isolation.py`, §10);
+- expanded port-state detection in `backend/core/hardware.py` (§11);
+- flat (unindented / loosely indented) interface blocks keep their interface context (§2 "Parser input tolerance");
+- `REASON_BPDUGUARD_INTERFACE` and `REASON_IPSG_VLAN` moved out of `NOT_NEEDED` to intentional `"แปลงไม่ได้"` (§4);
+- Cisco `show running-config` header lines handled as `NOT_NEEDED` (§2 "Parser input tolerance");
+- hybrid AI dispatch tightened: `auto_ai_eligible` also on `AI_COMPLEX_COMMANDS` blocks, never for
+  `REASON_BAD_VALUE` / `REASON_UNKNOWN_IF` (§3);
+- deploy hardening: position-aware `final_commands`, startup recovery of interrupted `running` deployments, `finally`
+  job completion + bounded `_JOBS`, live push stops at the first CLI error without saving, decommissioned devices
+  refused for live mode (§5.4);
+- inventory IPv4 validation rejects unusable SSH targets (§7);
+- secret stripper also covers GLBP (`glbp <g> authentication …`) and IS-IS (`isis authentication-mode …`,
+  `domain-authentication-mode …`) keys (§5.2).
 
 | Milestone | Delivered |
 |---|---|
@@ -78,11 +95,27 @@ raw text ─► strip_secrets ─► Parser (per vendor) ─► IR (vendor-agnos
   **S** (Structural: block nesting/order changes, e.g. OSPF).
 - Round-trip fidelity is compared **at the IR level**, never at the text level.
 
+### Parser input tolerance (`backend/core/parsers/common.py::_build_tree`, `rules/tier1_system.py`)
+
+- **Flat interface blocks:** hand-typed or flattened configs often put interface sub-commands at column 0 (or with
+  uneven indentation). `_build_tree` (`_adopt_flat_interface_children`) re-indents a column-0 line under the
+  `interface …` (Huawei also `port-group …`) header above it **only** when it matches the per-vendor allow-list of
+  interface-only commands (`_FLAT_IF_CHILD`, also with a `no ` / `undo ` prefix), exactly as the device would run it in
+  interface mode. Any other line (global command, another view header, the exit word, a `!`/`#` separator, a blank
+  line) ends the interface context; multi-line banner headers never take children. Children are therefore never
+  orphaned to global config, and in `hybrid` an unconverted child is sent to AI with its parent interface header
+  (`AIItem.parent_source` / `parent_target`), never as a bare global line. Tests:
+  `tests/test_parser_context_and_not_needed.py`.
+- **Cisco `show running-config` header:** `Building configuration...`, `Current configuration : <n> bytes` and a
+  top-level `version <x.y>` are `NOT_NEEDED` (`REASON_SHOW_RUN_BOILERPLATE`): counted as covered by pre-scan, never
+  sent to AI, never deployed. `version 2` inside `router rip` is still converted. Tests:
+  `tests/test_showrun_boilerplate.py`.
+
 ### Rule coverage (3 risk tiers, all implemented)
 
 | Tier | File(s) | Coverage |
 |---|---|---|
-| 1 | `tier1_system.py`, `tier1_vlan.py`, `tier1_interface.py`, `tier1_routing.py`, `interface_names.py` | hostname/domain/NTP target/syslog target/file assembly (`configure terminal`⇄`system-view` rendered first, `end`⇄`return`, `write memory`/`copy run start`⇄`save force` after it, `no ip domain-lookup`, `ip routing`, bare `enable`, `aaa new-model` (VRP runs AAA by default; never `aaa-enable`), `aaa group server tacacs+ <name>` block (VRP uses `hwtacacs-server template` directly; never `acs-group`), `service password-encryption` and `logging synchronous` (anywhere, incl. inside `line con`/`line vty`) → not needed); `snmp-server location <text>`⇄`snmp-agent sys-info location <text>` (whenever SNMP config is translated, final assembly `huawei_vrp.advise_snmp_agent` writes the SYSTEM comment `# แนะนำ: snmp-agent …` once before the first `snmp-agent` line, rule or AI output, never the command; Huawei bare `snmp-agent` → not needed for Cisco; Huawei `snmp-agent sys-info version v1|v2c|v3|all` → not needed with `REASON_SNMP_SYS_INFO_VERSION` (Cisco enables SNMPv3 and generates the local engine ID once `snmp-server group … v3` exists); final Cisco assembly `normalize_huawei_leaks` turns a top-level `snmp-server engineID local` without a hex engine ID into a review comment with `WARN_CISCO_SNMP_ENGINE_ID` (`% Incomplete command`), and the Cisco AI prompt forbids it); SNMP views `snmp-server view <name> <oid> included|excluded`⇄`snmp-agent mib-view included|excluded <name> <oid>` (never without `mib-view`; wildcard `*` OIDs stay unconverted); view exits `exit`⇄`quit` (one per nested Huawei view; every rendered Huawei `vlan <id>`, `interface`, `port-group`, `user-interface` and `bgp <asn>` block always ends with `quit`, source `exit` or not; final assembly `huawei_vrp.close_views` (every mode, incl. AI output) adds any missing `quit` after `interface`, `port-group`, `user-interface`, `radius-server template`, `hwtacacs-server template`, `stp region-configuration` and `bgp <asn>`, where ` quit` closes `ipv4-family` first; an added `quit` after an AI header keeps the AI label); banners `banner login <d>…<d>`⇄`header login information <d>…<d>` and `banner motd <d>…<d>`⇄`header shell information <d>…<d>` (never `header banner`; multi-line text kept verbatim; unsafe delimiter replaced with a warning); VLAN & port (access/trunk/STP edge; port-security `maximum <n>`⇄`max-mac-num <n>`, violation⇄`protect-action`, sticky; `ip dhcp snooping trust`⇄`dhcp snooping trusted`, `no ip dhcp snooping trust`⇄`undo dhcp snooping trusted`; interface-level `spanning-tree bpduguard enable` → not needed because Huawei `stp bpdu-protection` is system-view only; `stp edged-port disable`⇄`no spanning-tree portfast` (never `spanning-tree portfast enable|disable`; final Cisco assembly `normalize_huawei_leaks` rewrites leaked AI forms, provenance kept, `WARN_CISCO_PORTFAST_SYNTAX`); IP Source Guard interface `ip source check user-bind enable`⇄`ip verify source`; Huawei per-VLAN `ip source check user-bind enable` (inside `vlan <id>`) → not needed with `REASON_IPSG_VLAN` (TH/EN advice to apply `ip verify source` on the access ports), and `cisco_iosxe.guard_vlan_ip_verify_source` turns any `ip verify source` inside a Cisco `vlan <id>` block (AI output) into a review comment with `WARN_CISCO_VLAN_IP_VERIFY`); interfaces incl. `interface range`⇄`port-group group-member` (numbers verbatim); `no switchport`⇄`undo portswitch`, always the **first** line of the interface view (`huawei_vrp.order_undo_portswitch` also reorders AI output); EtherChannel `interface Port-channel<id>`⇄`interface Eth-Trunk<id>`, member `channel-group <id> mode active`⇄`eth-trunk <id>` + `mode lacp-static` in the Eth-Trunk (`mode on` → manual; PAgP/passive not supported; `mode lacp-static` is the **first** command of the Eth-Trunk view (only `undo portswitch` precedes it; `huawei_vrp.order_lacp_static` also reorders AI output); Eth-Trunk always rendered before its members, also for AI output via `huawei_vrp.order_eth_trunk`; member L2 settings (`switchport mode/access vlan/trunk allowed vlan/trunk native vlan`) are never rendered on the member: `"ไม่ต้องใช้คำสั่งนี้"` when the Eth-Trunk has the same value, otherwise intentional `"แปลงไม่ได้"`; AI `port link-type`/`port trunk pvid|allow-pass`/`port default vlan` inside a member become review comments via `huawei_vrp.guard_eth_trunk_members`; Cisco target, every mode: `cisco_iosxe.propagate_port_channel_l2` copies `switchport mode trunk` + `switchport trunk native vlan`/`allowed vlan` of `interface Port-channel<id>` into every member (`interface` or `interface range`) with `channel-group <id> mode …`, before the channel-group line, keeping the Port-channel line's provenance (AI stays AI), skipping settings the member already states, `WARN_PORT_CHANNEL_MEMBER_L2`; Huawei `port trunk pvid vlan` itself is still `"แปลงไม่ได้"`); `storm-control <type> level <max> [<min>]`⇄`storm-control <type> min-rate percent <min> max-rate percent <max>` (always `percent`, whole numbers only); `switchport voice vlan <id>`⇄`voice-vlan <id> enable`; access + voice VLAN → `port link-type hybrid`, `port hybrid pvid vlan <avid>`, `port hybrid untagged vlan <avid>`, `port hybrid tagged vlan <vvid>`, `voice-vlan <vvid> enable` (VRP access ports reject `voice-vlan`; voice-only keeps the hybrid-port warning); Huawei → Cisco voice port (`voice-vlan <v> enable` with exactly `port link-type hybrid`/`port hybrid pvid vlan <p>`/`port hybrid untagged vlan <p>`/`port hybrid tagged vlan <v>`, `tier1_vlan._finalize_voice_hybrid`) → `switchport mode access` + `switchport access vlan <p>` + `switchport voice vlan <v>`, the untagged/tagged lines `"ไม่ต้องใช้คำสั่งนี้"` (`REASON_VOICE_HYBRID_ABSORBED`); any other hybrid VLAN set stays `"แปลงไม่ได้"`; Huawei → Cisco `switchport mode access` (RULE, `WARN_CISCO_ACCESS_MODE_ADDED`, source line = the port-security/voice line) is rendered before `switchport port-security`/`switchport voice vlan` on a port with no mode (not routed/member/virtual, no unconverted `port link-type`/`hybrid`/`trunk` line), since Cisco rejects port-security on a dynamic port; HSRP `standby <g> ip/priority/track` → `vrrp vrid <g> virtual-ip/priority/track interface <if> reduced <dec>` inside the interface (object tracks resolved from `track <obj> interface <if> line-protocol`, never a standalone `bfd track`; `standby preempt` → not needed); Cisco VRRP `vrrp <g> ip/priority/track <obj> decrement <dec>` → the same Huawei `vrrp vrid` lines through the same track-object resolver (global `track` consumed, never sent to AI; no HSRP warning; `vrrp <g> preempt` → not needed); VRRP preemption `vrrp vrid <g> preempt-mode timer delay <s>`⇄`vrrp <g> preempt delay minimum <s>`, `preempt-mode disable`⇄`no vrrp <g> preempt`, Huawei bare `preempt-mode` → `vrrp <g> preempt` (never `vrrp <g> timers preempt …`, also forbidden in the Cisco AI prompt); Huawei `vrrp vrid <g> track interface <if> reduced <n>` → global `track <obj> interface <if> line-protocol` (SYSTEM, assigned number) + `vrrp <g> track <obj> decrement <n>`, never `vrrp <g> track <if>`; static routes; OSPFv2 incl. `ip ospf network point-to-point`⇄`ospf network-type p2p`, `passive-interface default`⇄`silent-interface all`, `no passive-interface <if>`⇄`undo silent-interface <if>`; every Huawei `area` view closed with ` quit`, then `default-route-advertise` and `log-peer-change` (⇄ `log-adjacency-changes [detail]`, never `log-peer-change enable`; `detail` warns) at `ospf` view level, then `quit` (never nested inside an area); router-id only in the `ospf <id> router-id <rid>` header (AI duplicates inside the view become comments via `huawei_vrp.dedupe_ospf_router_id`) |
+| 1 | `tier1_system.py`, `tier1_vlan.py`, `tier1_interface.py`, `tier1_routing.py`, `interface_names.py` | hostname/domain/NTP target/syslog target/file assembly (`configure terminal`⇄`system-view` rendered first, `end`⇄`return`, `write memory`/`copy run start`⇄`save force` after it, `no ip domain-lookup`, `ip routing`, bare `enable`, `aaa new-model` (VRP runs AAA by default; never `aaa-enable`), `aaa group server tacacs+ <name>` block (VRP uses `hwtacacs-server template` directly; never `acs-group`), `service password-encryption` and `logging synchronous` (anywhere, incl. inside `line con`/`line vty`) → not needed); `snmp-server location <text>`⇄`snmp-agent sys-info location <text>` (whenever SNMP config is translated, final assembly `huawei_vrp.advise_snmp_agent` writes the SYSTEM comment `# แนะนำ: snmp-agent …` once before the first `snmp-agent` line, rule or AI output, never the command; Huawei bare `snmp-agent` → not needed for Cisco; Huawei `snmp-agent sys-info version v1|v2c|v3|all` → not needed with `REASON_SNMP_SYS_INFO_VERSION` (Cisco enables SNMPv3 and generates the local engine ID once `snmp-server group … v3` exists); final Cisco assembly `normalize_huawei_leaks` turns a top-level `snmp-server engineID local` without a hex engine ID into a review comment with `WARN_CISCO_SNMP_ENGINE_ID` (`% Incomplete command`), and the Cisco AI prompt forbids it); SNMP views `snmp-server view <name> <oid> included|excluded`⇄`snmp-agent mib-view included|excluded <name> <oid>` (never without `mib-view`; wildcard `*` OIDs stay unconverted); view exits `exit`⇄`quit` (one per nested Huawei view; every rendered Huawei `vlan <id>`, `interface`, `port-group`, `user-interface` and `bgp <asn>` block always ends with `quit`, source `exit` or not; final assembly `huawei_vrp.close_views` (every mode, incl. AI output) adds any missing `quit` after `interface`, `port-group`, `user-interface`, `radius-server template`, `hwtacacs-server template`, `stp region-configuration` and `bgp <asn>`, where ` quit` closes `ipv4-family` first; an added `quit` after an AI header keeps the AI label); banners `banner login <d>…<d>`⇄`header login information <d>…<d>` and `banner motd <d>…<d>`⇄`header shell information <d>…<d>` (never `header banner`; multi-line text kept verbatim; unsafe delimiter replaced with a warning); VLAN & port (access/trunk/STP edge; port-security `maximum <n>`⇄`max-mac-num <n>`, violation⇄`protect-action`, sticky; `ip dhcp snooping trust`⇄`dhcp snooping trusted`, `no ip dhcp snooping trust`⇄`undo dhcp snooping trusted`; interface-level `spanning-tree bpduguard enable` → intentional `"แปลงไม่ได้"` (`REASON_BPDUGUARD_INTERFACE`: Huawei has no per-port BPDU guard and `stp bpdu-protection` is system-view only, so this is **not** a target default); `stp edged-port disable`⇄`no spanning-tree portfast` (never `spanning-tree portfast enable|disable`; final Cisco assembly `normalize_huawei_leaks` rewrites leaked AI forms, provenance kept, `WARN_CISCO_PORTFAST_SYNTAX`); IP Source Guard interface `ip source check user-bind enable`⇄`ip verify source`; Huawei per-VLAN `ip source check user-bind enable` (inside `vlan <id>`) → intentional `"แปลงไม่ได้"` with `REASON_IPSG_VLAN` (the VLAN loses IPSG unless the admin configures the ports, so **not** a target default; TH/EN advice to apply `ip verify source` on the access ports), and `cisco_iosxe.guard_vlan_ip_verify_source` turns any `ip verify source` inside a Cisco `vlan <id>` block (AI output) into a review comment with `WARN_CISCO_VLAN_IP_VERIFY`); interfaces incl. `interface range`⇄`port-group group-member` (numbers verbatim); `no switchport`⇄`undo portswitch`, always the **first** line of the interface view (`huawei_vrp.order_undo_portswitch` also reorders AI output); EtherChannel `interface Port-channel<id>`⇄`interface Eth-Trunk<id>`, member `channel-group <id> mode active`⇄`eth-trunk <id>` + `mode lacp-static` in the Eth-Trunk (`mode on` → manual; PAgP/passive not supported; `mode lacp-static` is the **first** command of the Eth-Trunk view (only `undo portswitch` precedes it; `huawei_vrp.order_lacp_static` also reorders AI output); Eth-Trunk always rendered before its members, also for AI output via `huawei_vrp.order_eth_trunk`; member L2 settings (`switchport mode/access vlan/trunk allowed vlan/trunk native vlan`) are never rendered on the member: `"ไม่ต้องใช้คำสั่งนี้"` when the Eth-Trunk has the same value, otherwise intentional `"แปลงไม่ได้"`; AI `port link-type`/`port trunk pvid|allow-pass`/`port default vlan` inside a member become review comments via `huawei_vrp.guard_eth_trunk_members`; Cisco target, every mode: `cisco_iosxe.propagate_port_channel_l2` copies `switchport mode trunk` + `switchport trunk native vlan`/`allowed vlan` of `interface Port-channel<id>` into every member (`interface` or `interface range`) with `channel-group <id> mode …`, before the channel-group line, keeping the Port-channel line's provenance (AI stays AI), skipping settings the member already states, `WARN_PORT_CHANNEL_MEMBER_L2`; Huawei `port trunk pvid vlan` itself is still `"แปลงไม่ได้"`); `storm-control <type> level <max> [<min>]`⇄`storm-control <type> min-rate percent <min> max-rate percent <max>` (always `percent`, whole numbers only); `switchport voice vlan <id>`⇄`voice-vlan <id> enable`; access + voice VLAN → `port link-type hybrid`, `port hybrid pvid vlan <avid>`, `port hybrid untagged vlan <avid>`, `port hybrid tagged vlan <vvid>`, `voice-vlan <vvid> enable` (VRP access ports reject `voice-vlan`; voice-only keeps the hybrid-port warning); Huawei → Cisco voice port (`voice-vlan <v> enable` with exactly `port link-type hybrid`/`port hybrid pvid vlan <p>`/`port hybrid untagged vlan <p>`/`port hybrid tagged vlan <v>`, `tier1_vlan._finalize_voice_hybrid`) → `switchport mode access` + `switchport access vlan <p>` + `switchport voice vlan <v>`, the untagged/tagged lines `"ไม่ต้องใช้คำสั่งนี้"` (`REASON_VOICE_HYBRID_ABSORBED`); any other hybrid VLAN set stays `"แปลงไม่ได้"`; Huawei → Cisco `switchport mode access` (RULE, `WARN_CISCO_ACCESS_MODE_ADDED`, source line = the port-security/voice line) is rendered before `switchport port-security`/`switchport voice vlan` on a port with no mode (not routed/member/virtual, no unconverted `port link-type`/`hybrid`/`trunk` line), since Cisco rejects port-security on a dynamic port; HSRP `standby <g> ip/priority/track` → `vrrp vrid <g> virtual-ip/priority/track interface <if> reduced <dec>` inside the interface (object tracks resolved from `track <obj> interface <if> line-protocol`, never a standalone `bfd track`; `standby preempt` → not needed); Cisco VRRP `vrrp <g> ip/priority/track <obj> decrement <dec>` → the same Huawei `vrrp vrid` lines through the same track-object resolver (global `track` consumed, never sent to AI; no HSRP warning; `vrrp <g> preempt` → not needed); VRRP preemption `vrrp vrid <g> preempt-mode timer delay <s>`⇄`vrrp <g> preempt delay minimum <s>`, `preempt-mode disable`⇄`no vrrp <g> preempt`, Huawei bare `preempt-mode` → `vrrp <g> preempt` (never `vrrp <g> timers preempt …`, also forbidden in the Cisco AI prompt); Huawei `vrrp vrid <g> track interface <if> reduced <n>` → global `track <obj> interface <if> line-protocol` (SYSTEM, assigned number) + `vrrp <g> track <obj> decrement <n>`, never `vrrp <g> track <if>`; static routes; OSPFv2 incl. `ip ospf network point-to-point`⇄`ospf network-type p2p`, `passive-interface default`⇄`silent-interface all`, `no passive-interface <if>`⇄`undo silent-interface <if>`; every Huawei `area` view closed with ` quit`, then `default-route-advertise` and `log-peer-change` (⇄ `log-adjacency-changes [detail]`, never `log-peer-change enable`; `detail` warns) at `ospf` view level, then `quit` (never nested inside an area); router-id only in the `ospf <id> router-id <rid>` header (AI duplicates inside the view become comments via `huawei_vrp.dedupe_ospf_router_id`) |
 | 2 | `tier2_services.py` | RIP, redistribute, default route, NTP, syslog, VTY/console (`login local`⇄`authentication-mode aaa`, `line con 0`⇄`user-interface con 0`), SSH server (`ip ssh version 2`⇄`ssh server compatible-ssh1x disable`, `time-out`⇄`ssh server timeout`, `authentication-retries`⇄`ssh server authentication-retries`, `ip ssh source-interface <if>`⇄`ssh server source-interface <if>`, never `source-ip`; Huawei `stelnet server enable` → not needed (Cisco SSH starts once `ip domain name` + `crypto key generate rsa` exist, optionally `ip ssh version 2`); **never** `ip ssh server enable` (does not exist on Cisco) in any mode: final Cisco assembly `cisco_iosxe.guard_ip_ssh_server_enable` comments it out with `WARN_CISCO_NO_SSH_SERVER_ENABLE`), Huawei standalone `aaa` (enters the AAA view) → not needed with `REASON_HUAWEI_AAA_VIEW` (a bare `aaa` on Cisco IOS gives `% Incomplete command.`; its child lines stay unconverted/reviewed individually; the Cisco AI prompt forbids bare `aaa`), `clock timezone ICT 7 0`⇄`clock timezone ICT add 07:00:00`, DHCP snooping (`ip dhcp snooping vlan 10,20` → per-VLAN `vlan <id>`/` dhcp snooping enable`/`quit`, never `dhcp snooping enable vlan …`; `dhcp enable` only as a comment advisory), global `spanning-tree portfast bpduguard default`⇄`stp bpdu-protection`, `spanning-tree mode rapid-pvst`⇄`stp mode rstp` and `spanning-tree portfast default`⇄`stp edged-port default` (both with a semantics warning; other STP modes unconverted), `spanning-tree vlan <list> root primary|secondary` → `stp root primary|secondary` (no vlan parameter, single-instance warning; when both roles appear, only `stp root primary` is kept whatever the source order and every secondary line gets the intentional `REASON_STP_ROOT_CONFLICT` (MSTP needed for per-VLAN roots); H→C `stp root primary|secondary` → `spanning-tree vlan <every VLAN declared in the source> root …` (resolved in a parse finalizer, `WARN_STP_ROOT_PVST_VLANS`; no declared VLAN → intentional `REASON_STP_ROOT_NO_VLANS`; never a bare `spanning-tree root …`; primary wins over secondary); `stp bpdu-protection` → `spanning-tree portfast bpduguard default` (never without `portfast`); Huawei per-VLAN `dhcp snooping enable` → one global `ip dhcp snooping vlan <list>` (+ `ip dhcp snooping` from the global line); `ssh server compatible-ssh1x disable` → `ip ssh version 2` (the Cisco AI prompt forbids `ip ssh server algorithm …`/3des-cbc lists and an unrequested `write memory`)), H→C SNMPv3 group `snmp-agent group v3 <g> [privacy|authentication|noauthentication] [read-view <rv>] [write-view <wv>] [notify-view <nv>] [acl <num>|acl name <n>]` → one `snmp-server group <g> v3 priv|auth|noauth [read <rv>] [write <wv>] [notify <nv>] [access <acl>]` (IR `snmp_groups`, rendered after the ACLs; Basic ACL numbers mapped by type; Advanced ACL → intentional `REASON_SNMP_ACL_ADVANCED`, Cisco `access` takes standard ACLs only; range-gap ACL or unknown clause → `"แปลงไม่ได้"`; a group whose ACL is rejected as a whole is demoted with `REASON_ACL_BINDING_DROPPED`), `ip arp inspection vlan <list>` (DAI) → intentional `"แปลงไม่ได้"` `REASON_DAI_PER_VIEW` (VRP S-series needs `arp anti-attack check user-bind enable` per interface/VLAN view, no system-view equivalent; never auto-sent to AI); H→C: per-VLAN `arp anti-attack check user-bind enable` (inside `vlan <id>`) → one global `ip arp inspection vlan <list>` (IR `dai_vlans`), interface `arp anti-attack check user-bind trust` → `ip arp inspection trust`, and when DAI VLANs exist every `dhcp snooping trusted` interface also gets `ip arp inspection trust` (RULE, translation of the trusted line, `WARN_DAI_TRUST_DERIVED`; Huawei DAI trusts snooping-trusted ports, Cisco needs the line), `logging source-interface <if>`⇄`info-center loghost source <if>`, `logging trap <level|0-7>`⇄`info-center source default channel 2 log level <level>` (per-vendor level names, never `info-center loghost trap`; H→C also accepts a trailing `state on` and `channel loghost`, e.g. `… log level informational` → `logging trap informational`, never `logging message-counter`; other channels stay unconverted), interface `ip helper-address <ip>`⇄` dhcp select relay` (once per interface) + `dhcp relay server-ip <ip>` (VRP S-series; SYSTEM comment advisory `ADVISORY_DHCP_RELAY` that `dhcp enable` is needed in system-view, never the command; Huawei `dhcp select relay` → not needed) (no user-account commands). Final Huawei assembly (`huawei_vrp.order_global_dhcp_snooping`, every mode incl. AI output) keeps global `dhcp snooping enable` + its `dhcp enable` advisory before any interface/port-group with `dhcp snooping trusted` |
 | 3 | `tier3_bgp_acl.py` | BGP, ACL, with behavioural tests (silent-failure risk). `bgp log-neighbor-changes`⇄`log-peer-change` at `bgp` view level (never inside `ipv4-family`, never `trap-modify-enable`, never `log-neighbor-changes` on VRP). An ACL with any unconvertible entry is rejected as a whole, and **every** line of its block (incl. the failing entry, e.g. `deny ip any any log`) gets the intentional `REASON_ACL_PARTIAL`, so hybrid never sends an ACL fragment to AI |
 
@@ -98,9 +131,14 @@ raw text ─► strip_secrets ─► Parser (per vendor) ─► IR (vendor-agnos
     standalone `configure terminal` / `conf t` / `configure` / `end` line from the AI answer before
     inserting it (inside an `interface`/`line` view they cause `% Invalid input detected`); the Cisco
     AI prompt also forbids them in snippet answers.
-  - Hybrid **never auto-sends** lines whose reason is out-of-scope, "not supported", or
-    intentionally-not-converted (`rules/base.py::auto_ai_eligible`). Saying `"แปลงไม่ได้"` is
-    safer than producing a plausible command whose meaning has shifted.
+  - Hybrid **never auto-sends** lines whose reason is out-of-scope, "not supported",
+    intentionally-not-converted, `REASON_BAD_VALUE` (invalid value in the source line) or `REASON_UNKNOWN_IF`
+    (unknown interface name) (`rules/base.py::auto_ai_eligible`): for the last two the source line itself is wrong
+    and an AI would only guess a "corrected" value. Saying `"แปลงไม่ได้"` is safer than producing a plausible
+    command whose meaning has shifted.
+  - `auto_ai_eligible` also applies to `AI_COMPLEX_COMMANDS` blocks (case c, `engine._build_jobs`): only the
+    block's eligible lines are sent; ineligible unconverted lines stay `"แปลงไม่ได้"`. When the header itself is
+    not sendable, the sent children keep the parent header as context. A block with nothing sendable is skipped.
   - The user can still pick any of those `"แปลงไม่ได้"` lines **manually** and send only them
     via `POST /api/convert/selected` (`engine.convert_selected`).
 - `rule_only`: never sends anything externally. Unconvertible lines are kept, labelled
@@ -151,7 +189,7 @@ Every output line carries exactly one label, in every mode (`backend/core/ir.py:
 | `AI` (alias `AI_REVIEW`, the same member) | `"มาจาก AI ต้องตรวจสอบก่อนใช้"` | **no** |
 | `SYSTEM` | `"ระบบสร้างขึ้นเอง"` | yes (commands only; comments are always stripped) |
 | `UNCONVERTED` | `"แปลงไม่ได้"` | **no** |
-| `NOT_NEEDED` | `"ไม่ต้องใช้คำสั่งนี้"`: the command is redundant because of a target default (e.g. `switchport trunk encapsulation dot1q` → Huawei; `switchport nonegotiate` → Huawei, which has no DTP — never `undo negotiation auto`). This is **not** the same as `"แปลงไม่ได้"`. | **no** |
+| `NOT_NEEDED` | `"ไม่ต้องใช้คำสั่งนี้"`: the command is redundant because of a target default (e.g. `switchport trunk encapsulation dot1q` → Huawei; `switchport nonegotiate` → Huawei, which has no DTP — never `undo negotiation auto`) or is not configuration intent (`show running-config` header lines). This is **not** the same as `"แปลงไม่ได้"`: a command whose function would be **lost** on the target (e.g. `REASON_BPDUGUARD_INTERFACE`, `REASON_IPSG_VLAN`) is intentional `"แปลงไม่ได้"`, never `NOT_NEEDED`. | **no** |
 
 `Provenance.deployable` returns true only for `RULE` and `SYSTEM`.
 
@@ -181,8 +219,9 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    fixed-text advisory so before/after line numbers still align. The `devices` table has no
    username/password columns. `deployments` stores the filtered commands and the log, never SSH
    credentials.
-2. **Strip before AI.** Credentials, usernames, keys and community strings (incl. VRRP/HSRP keys: Huawei `vrrp vrid <g>
-   authentication-mode …`, Cisco `vrrp|standby <g> authentication …`) are removed by
+2. **Strip before AI.** Credentials, usernames, keys and community strings (incl. VRRP/HSRP/GLBP keys: Huawei `vrrp vrid <g>
+   authentication-mode …`, Cisco `vrrp|standby|glbp <g> authentication …`; IS-IS `isis authentication-mode …` /
+   `domain-authentication-mode …`) are removed by
    *deterministic rules* (`backend/core/secret_stripper.py::strip_secrets`) **before** any request to an
    external AI API is assembled. This applies in `hybrid`, `ai_only`, user-selected sends from
    `rule_only`, and topology descriptions. `ai_translator.py` re-applies the filter (defence in
@@ -231,10 +270,32 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    - Also strip credential/user lines (`strip_secrets` + `contains_secret`). Removed credentials
      are reported without their text. Interactive commands are stripped too (reason `interactive`).
    - Deployment always shows the full command list and requires explicit user confirmation.
+   - **Confirmed-list re-filter** (`final_commands`, called by `POST /api/deploy/run`): the (possibly edited) list is
+     filtered again; a line whose text matches an AI / unconverted line of the plan is removed **unless** it aligns
+     (by position and count, `difflib.SequenceMatcher`) with a deployable line of the confirmed plan. So a RULE
+     `quit` / ` shutdown` confirmed N times is kept N times in place even when an AI line has the same text, while
+     every extra copy (AI text pasted back anywhere) is still removed.
    - **Simulation (dry-run) is the default** and contacts nothing. Real mode needs a device from the
      inventory that the user confirms is a self-built **EVE-NG** lab node.
    - Target SSH credentials stay **in memory only**. They are handed to the worker thread, never
      logged, never written to SQLite, and cleared (`params.clear()`) once the session opens.
+   - **Decommissioned devices:** `start_deployment` refuses `live` mode to an inventory device whose status is
+     `decommissioned` (`DeployError("decommissioned", …)`, HTTP 422 from `/api/deploy/run`); change the inventory
+     status first. Simulation against such a device is still allowed and contacts nothing.
+   - **CLI errors in live mode:** one config session (`config_mode()`), commands sent **one at a time** with
+     `send_config_set([c], enter_config_mode=False, exit_config_mode=False)`; every output line is checked with
+     `deploy_service.is_cli_error` (`_CLI_ERROR_MARKERS`: `% invalid`, `% incomplete`, `% ambiguous`,
+     `% unknown command`, `error:`, `unrecognized command`, case-insensitive). Each match is counted and logged at
+     `ERROR` level (a line carrying a credential is counted but never echoed). The push **stops at the first rejected
+     command** (nothing after it is sent), config mode is left in a `finally`, `save_config()` is **not** called (a
+     partially applied push must never reach the startup configuration), an `ERROR` line reports how many commands
+     were not sent and tells the admin to review / roll back the running configuration, and the job finishes
+     `failed`. Only clean output is saved and finishes `success`.
+   - **Job lifecycle:** `_finish` sets `job.done = True` in a `finally`, so the SSE stream always ends even when the
+     final SQLite write fails or the worker crashes. `_JOBS` is bounded (`MAX_JOBS = 200`): the oldest **finished**
+     jobs are evicted, running jobs are kept (the full log stays in SQLite). At startup (`main.py` lifespan)
+     `recover_interrupted_deployments` marks every `deployments` row still `running` from a previous process as
+     `failed` and appends an `ERROR` log line (`INTERRUPTED_MESSAGE`: review the device's running configuration).
 5. **Batch `.zip` safety** (`backend/services/batch_service.py`):
    - Archives are read entirely **in memory** and never extracted to disk.
    - **Zip Slip:** absolute paths, drive letters, `..` components and backslash tricks are
@@ -298,12 +359,16 @@ payload) must always pass. Do not weaken or skip them.
 |---|---|---|---|---|
 | 1 | Single CLI / File Conversion | `GET /` | `GET /api/health`, `POST /api/prescan`, `POST /api/convert`, `POST /api/convert/selected` | `main.py`, `core/engine.py`, `core/prescan.py` |
 | 2 | Batch File Conversion | `GET /batch` | `POST /api/batch/convert`, `GET /api/batch/{batch_id}`, `GET /api/batch/{batch_id}/download` (zip + `migration_report.txt/.json`) | `routes/batch.py`, `services/batch_service.py` |
-| 3 | Device Inventory (registry only, never reads devices) | `GET /inventory` | `GET/POST /api/devices`, `GET/PUT/DELETE /api/devices/{device_id}` | `routes/inventory.py`, `services/inventory_service.py` |
+| 3 | Device Inventory (registry only, never reads devices; IPv4 must be a usable SSH target, see below) | `GET /inventory` | `GET/POST /api/devices`, `GET/PUT/DELETE /api/devices/{device_id}` | `routes/inventory.py`, `services/inventory_service.py` |
 | 4 | Configuration Deployment | `GET /deploy` | `POST /api/deploy/plan`, `POST /api/deploy/run`, `GET /api/deploy/jobs/{job_id}/events` (SSE log), `GET /api/deployments` (items + whole-table `summary` counts), `GET /api/deployments/{id}`, `GET /api/deployments/{id}/log.txt` | `routes/deploy.py`, `services/deploy_service.py` |
 | 5 | Dashboard & Audit History | `GET /history`, `GET /history/{conversion_id}` | `GET /api/dashboard`, `GET /api/history`, `GET /api/history/export`, `GET /api/history/compare` (**`difflib` version comparison**), `GET/DELETE /api/history/{id}`, `GET /api/history/{id}/diff`, `/download`, `/export`, `POST /api/diff` | `routes/history.py`, `services/history_service.py`, `core/diff.py` |
 | 6 | System Settings & UI | `GET /settings` | `GET /api/settings/coverage` | `routes/settings_page.py`, `i18n*.py`, `web.py` |
 | 7 | Topology Analysis & Configuration Advisory (3-level templates) | `GET /topology` | `POST /api/topology/analyze`, `POST /api/topology/describe` (optional AI prose, sanitized) | `routes/topology.py`, `core/topology.py`, `core/advisory.py` |
 | 8 | Hardware Compatibility Validation (pure rules, 4 verdicts) | `GET /hardware` | `GET /api/hardware/catalog`, `POST /api/hardware/check` | `routes/hardware.py`, `core/hardware.py` |
+
+**Inventory IP validation** (`inventory_service`, `DeviceIn._ipv4`): IPv4 only, and never an unusable SSH target:
+loopback `127.0.0.0/8`, unspecified `0.0.0.0`, multicast `224.0.0.0/4` and limited broadcast `255.255.255.255` are
+rejected (HTTP 422). Use the EVE-NG node's management IP.
 
 ## 8. Repository layout
 
@@ -359,7 +424,7 @@ frontend/                   UI only (no Python): served by the backend, see fron
     samples/  cisco_sample.txt  huawei_sample.txt
               batch/  sw-access-01.cfg  core-rtr-01.txt  huawei-dist-01.cfg  ("Load sample batch", fictional lab values)
 tests/
-  conftest.py               per-test temp SQLite (real netmigrate.db never touched)
+  conftest.py               per-test temp SQLite (real netmigrate.db never touched) + autouse env/.env isolation
   helpers.py
   fixtures/                 cisco_tier1.txt  cisco_tier23.txt  cisco_with_secrets.txt
                             huawei_tier1.txt huawei_tier23.txt huawei_with_secrets.txt
@@ -376,6 +441,9 @@ tests/
   test_vrp_semantic_refinements.py  test_cisco_target_refinements.py  test_cisco_target_postprocessing.py
   test_huawei_cisco_medium_refinements.py  test_huawei_cisco_final_fixes.py  test_huawei_cisco_enterprise_tier.py
   test_snmpv3_polish.py  test_huawei_aaa_view.py  test_bidirectional_guardrails.py
+  test_parser_context_and_not_needed.py  (flat interface blocks, NOT_NEEDED vs intentional reclassification)
+  test_showrun_boilerplate.py            (`show running-config` header lines)
+  test_env_isolation.py     (no LLM/DB env var or local .env reaches a test)
   # modules and services
   test_batch.py  test_deploy.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
   # web UI
@@ -431,7 +499,15 @@ copy .env.example .env                                   # then fill in LLM_* if
 - `tests/conftest.py` gives every test its own throw-away SQLite file. Tests must **never**
   touch the live `netmigrate.db`; keep any new DB-using test on that fixture.
 - AI tests use fake translators and never call a real LLM endpoint.
+- **Environment isolation** (autouse fixture `_isolated_env` in `tests/conftest.py`): every test runs with
+  `LLM_API_KEY`, `LLM_API_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `AI_COMPLEX_COMMANDS` and `DATABASE_URL`
+  removed from the environment, `Settings.model_config["env_file"]` set to `None` (the local `.env` is never read),
+  the `get_settings` cache cleared before and after, and `app.dependency_overrides[get_settings]` set to
+  `safe_settings()` (defaults, empty API key). A developer's real key can therefore never make a test reach a real
+  LLM; a test that needs AI must inject a fake translator explicitly. `tests/test_env_isolation.py` guards this.
 - JS harness tests in `tests/js/` are skipped automatically when Node is not installed.
+- **Baseline: `2203 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
+  test red is not done.
 
 ## 11. Development methodology
 
@@ -440,4 +516,43 @@ copy .env.example .env                                   # then fill in LLM_* if
 - Rules were built in the 3 risk tiers of §2, in order. Tier 3 (BGP, ACL) is not "done"
   without behavioural tests (silent-failure risk).
 - Hardware compatibility checks (module 8) are pure rules, deterministic and fully unit-tested.
+  **Port state** (`hardware.port_state`, `PortState` `active` / `prepared` / `unused`): a physical port counts as
+  configured when any `_CONFIG_FIELDS` entry is set (`_is_set`: list fields such as `storm_control`,
+  `dhcp_relay_servers`, `vrrp_groups` count only when non-empty; `None`/`False` never count) or it has notes.
+  Besides description, IPv4, port mode, access/trunk VLANs, STP edge, link protocol, OSPF params and ACLs, the list
+  includes `channel_group`, `routed`, port-security (`port_security`, `_max`, `_action`, `_sticky`), `voice_vlan`,
+  `dhcp_snooping_trusted`, `ip_source_guard`, `dai_trusted`, `storm_control`, `dhcp_relay_servers` and
+  `vrrp_groups`. Configured + `shutdown` → `prepared`; configured or explicit `no shutdown`/`undo shutdown` →
+  `active`; otherwise `unused`. So feature-only ports (e.g. an Eth-Trunk member, a DHCP-snooping-trusted uplink)
+  are never trim candidates and are never shut by topology/advisory templates.
 - Every new UI string needs both TH and EN entries. Every new page must work in Light and Dark.
+
+## 12. EVE-NG live validation: status and what still depends on it
+
+Everything above is verified by unit/behavioural tests with **simulated** devices only (fake Netmiko, fake AI). No
+command has been pushed to a real Cisco or Huawei image yet. A teammate picking this up for lab testing:
+
+1. **Choose the images first.** Live behaviour depends on the EVE-NG images selected, and the choice is still open:
+   a Cisco image (IOS-XE / IOSv-L2 / Catalyst 9000v) and a Huawei VRP image. Several Huawei rules target VRP
+   **S-series switch** syntax; the Huawei images usually available for EVE-NG (e.g. CE switch, AR/NE router) may
+   accept a different command set, so a rejection there may be an image mismatch rather than a rule bug.
+   Record the exact image names/versions with the results.
+2. **Set up:** register each node in **Inventory** with its management IPv4 (not loopback/`0.0.0.0`/multicast/
+   broadcast) and the correct vendor, keep status `active`, and confirm it is a self-built EVE-NG lab node.
+   Always run **Simulation** first, review the full command list, then switch to live.
+3. **What only the lab can confirm** (not provable by the test suite):
+   - Netmiko `device_type` mapping, SSH login/enable/`config_mode()` on the chosen images, prompt detection and
+     timing, and `save_config()` (`write memory` / `save` + `[Y/N]` confirmation) on each image.
+   - That `_CLI_ERROR_MARKERS` match the error text the chosen images actually print (e.g. Huawei
+     `Error: Unrecognized command found at '^' position.`, Cisco `% Invalid input detected at '^' marker.`), so the
+     push really stops at the first rejected command and nothing is saved.
+   - Image-specific syntax acceptance: interface naming and numbering (`0/0/x` vs 2-tuple), `switchport trunk
+     encapsulation dot1q` (older L3 Catalyst vs Catalyst 9000), Huawei S-series-only commands (`port-group`,
+     `dhcp snooping`, `arp anti-attack`, `voice-vlan`, `storm-control … percent`, `stp bpdu-protection`), SNMPv3
+     group/view lines, VRRP/track, and BGP `ipv4-family unicast` + `peer <ip> enable` actually exchanging routes.
+   - Advisory-only items the admin must apply by hand (`stelnet server enable`, `dhcp enable`, SNMPv3 users,
+     `crypto key generate rsa`, credentials) and the behaviour after they are applied.
+   - Startup recovery after stopping the server mid-push (row becomes `failed` with the interrupted message).
+4. **Report** per image: commands sent, CLI errors seen, whether save ran, and any rule output the device rejected.
+   A rejected RULE/SYSTEM line is a rule bug: add a failing test first (§11), then fix the rule. Do not loosen the
+   deploy filter, provenance labels or security gates to make a lab run pass.
