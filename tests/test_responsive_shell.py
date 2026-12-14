@@ -239,9 +239,9 @@ class TestI18nAndVersion:
             assert all(d[k] == UI[k][lang] for k in SIDEBAR_KEYS)
 
     def test_asset_version(self, client):
-        assert web.ASSET_VERSION == "0.6.19"
+        assert web.ASSET_VERSION == "0.6.25"
         html = client.get("/?lang=en").text
-        assert "/static/js/app.js?v=0.6.19" in html
+        assert "/static/js/app.js?v=0.6.25" in html
 
     def test_app_js_never_writes_to_sidebar_links(self):
         js = APP_JS.read_text(encoding="utf-8")

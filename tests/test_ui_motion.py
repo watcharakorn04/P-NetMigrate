@@ -209,9 +209,9 @@ class TestPreservedHooks:
             assert f'id="{id_}"' in tiles
 
     def test_version_bumped(self, client):
-        assert web.ASSET_VERSION == "0.6.19"
+        assert web.ASSET_VERSION == "0.6.25"
         html = client.get("/?lang=en").text
-        assert "/static/js/app.js?v=0.6.19" in html and ">v0.6.19</span>" in html
+        assert "/static/js/app.js?v=0.6.25" in html and ">v0.6.25</span>" in html
 
 
 @pytest.fixture(scope="module")

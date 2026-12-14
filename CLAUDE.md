@@ -8,11 +8,12 @@ If anything here conflicts with that file, the proposal wins. Do not expand scop
 Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
-**Status: feature-complete, `ASSET_VERSION = "0.6.19"`.** Milestones 1–5 are done and the baseline is
-**2,203 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2203 passed`; the Node harnesses in `tests/js/`
+**Status: feature-complete, `ASSET_VERSION = "0.6.25"`.** Milestones 1–5 are done and the baseline is
+**2,345 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2345 passed`; the Node harnesses in `tests/js/`
 are skipped automatically without Node). Live EVE-NG validation has **not** been done yet (see §12).
-Branch `fix/audit-hardening-by-farm` (on top of v0.6.19, backend/tests only, no UI change, so `ASSET_VERSION` is
-unchanged) adds:
+Branch `fix/audit-hardening-by-farm` (on top of v0.6.19; `ASSET_VERSION` is `0.6.25` because of the module 7 UI) adds:
+- module 7: link/port direction, stub nodes for peers that were not uploaded, config audit, advisory tailored to free-text
+  requirements (§7 "Module 7 rules");
 - test environment isolation (`tests/conftest.py`, `tests/test_env_isolation.py`, §10);
 - expanded port-state detection in `backend/core/hardware.py` (§11);
 - flat (unindented / loosely indented) interface blocks keep their interface context (§2 "Parser input tolerance");
@@ -363,8 +364,65 @@ payload) must always pass. Do not weaken or skip them.
 | 4 | Configuration Deployment | `GET /deploy` | `POST /api/deploy/plan`, `POST /api/deploy/run`, `GET /api/deploy/jobs/{job_id}/events` (SSE log), `GET /api/deployments` (items + whole-table `summary` counts), `GET /api/deployments/{id}`, `GET /api/deployments/{id}/log.txt` | `routes/deploy.py`, `services/deploy_service.py` |
 | 5 | Dashboard & Audit History | `GET /history`, `GET /history/{conversion_id}` | `GET /api/dashboard`, `GET /api/history`, `GET /api/history/export`, `GET /api/history/compare` (**`difflib` version comparison**), `GET/DELETE /api/history/{id}`, `GET /api/history/{id}/diff`, `/download`, `/export`, `POST /api/diff` | `routes/history.py`, `services/history_service.py`, `core/diff.py` |
 | 6 | System Settings & UI | `GET /settings` | `GET /api/settings/coverage` | `routes/settings_page.py`, `i18n*.py`, `web.py` |
-| 7 | Topology Analysis & Configuration Advisory (3-level templates) | `GET /topology` | `POST /api/topology/analyze`, `POST /api/topology/describe` (optional AI prose, sanitized) | `routes/topology.py`, `core/topology.py`, `core/advisory.py` |
+| 7 | Topology Analysis & Configuration Advisory (3-level templates) | `GET /topology` | `POST /api/topology/analyze`, `POST /api/topology/tailor` (advisory preview for free-text requirements), `POST /api/topology/describe` (optional AI prose, sanitized) | `routes/topology.py`, `core/topology.py`, `core/topology_layers.py`, `core/topology_peers.py`, `core/config_audit.py`, `core/requirements.py`, `core/advisory.py` |
 | 8 | Hardware Compatibility Validation (pure rules, 4 verdicts) | `GET /hardware` | `GET /api/hardware/catalog`, `POST /api/hardware/check` | `routes/hardware.py`, `core/hardware.py` |
+
+**Module 7 rules** (tests: `tests/test_topology_advisory_upgrade.py`):
+- **Stubs** (`core/topology_peers.py`): peers the configs reference but nobody uploaded (next hop, BGP neighbor, the other host
+  of a /30 or /31, a device name in a port description, NTP/syslog/DHCP server, a routed subnet) go to `result["stubs"]` /
+  `["stub_links"]`, **never** into `devices` / `links`. `status` is `unuploaded` or `external` (ISP, public address, other AS).
+  Vendor, model and role of a stub are never guessed; an address derived from the subnet is marked `inferred_p2p`; the local
+  port of a remote server is given only when a connected subnet or static route proves it, otherwise `null`.
+- **Direction** (`uplink`/`downlink`/`peer`/`unknown` + `traffic` + `direction_reason`) is seen from the device owning the port
+  (links: from side `a`, `b_direction` is the mirror). Evidence order: NAT, default route, description, eBGP (stubs), tier,
+  static route, LAN subnet. Contradicting ends skip that evidence; no evidence gives `unknown`.
+- **Direction wording:** `uplink` = `"ขาออก"` / Outbound, `downlink` = `"ขาเข้า"` / Inbound, always tied to the device + port it
+  belongs to: in the tables and cards both ends have their own label, glyph and tooltip (`dirTip`: node, port, peer, evidence); on
+  the map each end has its own arrow (leaves the device = outbound, enters = inbound, diamond = both ways) and the wording is in the
+  details card. Never one generic label for a whole link.
+- **Map** (v0.6.23 diagram look, `topology.js`): a node is an icon with its text below, no box. Icon = role (`ICONS`, `ROLE_ICON`:
+  router, switch, L3 switch, `?` when unknown), colour = vendor, second line = platform; a hardware model is never shown because a
+  config does not state one. Not-uploaded peers are dashed (`?`, cloud for external), service stubs are a server icon.
+  On the canvas a link has only port name + that port's address + direction arrow at each end. Subnet, protocols, evidence, layer
+  and cross-layer go to the `#topo-detail` card (`describe`): hover / focus shows it, click / Enter pins it, ×, Escape on the focused
+  item or a click on the background closes it. `placeCard` puts it where it covers least (never the item or the pointer, rather not
+  connected nodes / labels / links, inside the visible part of the map) and keeps `CLEAR` (20px) to nodes and labels while there is
+  room. Never put mid-link text back. The same text is the `aria-label`; the .svg file has it
+  as `<title>` instead. Key handlers sit on the map items, never on `document`.
+  Stubs with `service: true` (categories only NTP/syslog/DHCP) are off the map until `#topo-services` is toggled, but always in the
+  stub table and JSON export. Stubs fan out behind their own device (`sectors`), stub edges are thinner than links, names wrap and are
+  never cut with `…`, and the canvas grows until nodes and labels have room (label growth is bounded).
+- **Node highlight** (v0.6.24, `select` / `setFocus` / `paintFocus`; tests: `TestNodeFocus`): a click / Enter / Space on a node (device or
+  stub) pins its card and dims everything except the node, its links, their labels and the nodes at the other end. The same node
+  again, the background, Escape or a redraw (filter, toggle, new analysis) clears both; × closes only the card. A click on a link of
+  the highlighted node keeps the highlight, any other link clears it. `#topo-view-status` announces it (its line height is
+  reserved, the map must not move on a click) and is the .svg caption. Dimming is `opacity` **attributes** set by `paintFocus` on the
+  page and on the file alike, never page-only CSS. JSON records `map_view.highlighted_node` only. Display only: no API call.
+- **Layer filter** (v0.6.22, `core/topology_layers.py` + `topology.js`; tests: `tests/test_topology_layers.py`): pure rules put `layers`
+  (`l2` / `l3`) on devices, links and stub links. A switch with one addressed VLAN interface and no routing is `l2` only (management IP);
+  a subnet that ends on a VLAN interface belongs to both layers. `#topo-layer-all|l3|l2` narrows the map, the link table and the peer
+  table (counts read `n / total`); the KPI strip, device cards, subnet/VLAN tables, AI summary and JSON data always cover the whole
+  network (JSON only adds `map_view`). A link with exactly one end in the layer is cross-layer: dimmed with its outside device, marked
+  in the table, hidden by `#topo-toggle-cross`. Devices of the layer left without a link are hidden (named in `#topo-view-status`) until
+  `#topo-toggle-unlinked`; `#topo-toggle-stubs` hides not-uploaded peers. These toggles change the map only, never a table. The SVG
+  file is the map as shown, with the status line as caption. A new analysis resets the layer to All.
+- **Device order** (v0.6.25, `ringOrder`; tests: `TestDeviceOrder`): devices keep the upload order on the ring unless links cross in it;
+  then they move to where the fewest links cross, first device fixed at the top. Made once per result from all links, so a layer or
+  toggle never shuffles the devices that stay. Drawing only: `devices`, tables and JSON keep the upload order.
+- **Control bar** (v0.6.25): `#topo-layers` (segmented buttons, what network) and `#topo-toggles` (on/off pills, what else is drawn,
+  incl. `#topo-services`) are two labelled groups with a divider; the second hides when no pill applies. `#topo-export` holds exports only.
+- **Port labels**: beside their line, as close to their own port as possible (`findSpot`), and the two labels of one link are placed
+  together on the same side (`placeLabels`), at least `GAP`, better `ROOM`, from other labels when there is room, not on another link's line and nearer to their own
+  line than to any other. `placeAll` lets every link choose again once all labels are placed. Never place them one by one again.
+- **Audit** (`core/config_audit.py`, `device["audit"]`): pure rules, TH/EN text inside the finding. Raw text is only used for
+  yes/no checks: a finding has line numbers and fixed text, never any part of a credential line. Values missing from the file are
+  commented `<PLACEHOLDER>` lines, never guessed.
+- **Requirements** (`core/requirements.py`, `POST /api/topology/tailor`, stateless: the same files are sent again): rules turn each
+  clause into `advisory.Adjustments` (default = the unchanged standard templates); a negated value is never applied; every clause
+  is reported as applied / problem / not understood. Clauses no rule understood go to AI only when the user ticks the box, and
+  **never** when any line looks like a credential. AI gets those clauses + port names/VLAN ids only; its answer is gated by
+  `ai_section` (credentials, interactive, mode/save, reload/erase, invalid IPv4, placeholders) and labelled
+  `"มาจาก AI ต้องตรวจสอบก่อนใช้"`. The output is a preview: no provenance lines, not stored, no path to `/api/deploy`.
 
 **Inventory IP validation** (`inventory_service`, `DeviceIn._ipv4`): IPv4 only, and never an unusable SSH target:
 loopback `127.0.0.0/8`, unspecified `0.0.0.0`, multicast `224.0.0.0/4` and limited broadcast `255.255.255.255` are
@@ -393,6 +451,10 @@ backend/                    Python package (server, rules, services); run as `ba
     vendor_detect.py        Cisco vs Huawei auto-detection
     diff.py                 difflib-based before/after and version diffs
     topology.py             module 7 rule-based topology analysis
+    topology_layers.py      module 7 network layer (L2 / L3) of devices and links, for the map filter
+    topology_peers.py       module 7 link direction + stubs for peers that were not uploaded
+    config_audit.py         module 7 gaps / risks + suggested lines per device (pure rules)
+    requirements.py         module 7 free-text requirements -> template adjustments + AI answer gates
     advisory.py             module 7 three-level configuration templates
     hardware.py             module 8 catalogue + 4-verdict compatibility (pure rules)
     parsers/    __init__.py  common.py  cisco_iosxe.py  huawei_vrp.py
@@ -446,6 +508,8 @@ tests/
   test_env_isolation.py     (no LLM/DB env var or local .env reaches a test)
   # modules and services
   test_batch.py  test_deploy.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
+  test_topology_advisory_upgrade.py      (direction, stubs, audit, tailored advisory: rules, API, UI)
+  test_topology_layers.py   (module 7 layer filter, cross-layer links, label spacing, diagram look, details card)
   # web UI
   test_web_ui.py  test_ui_samples.py  test_frontend_layout.py  test_batch_ui.py  test_inventory_ui.py
   test_deploy_ui.py  test_history_ui.py  test_settings_ui.py  test_hardware_ui.py  test_topology_ui.py
@@ -453,8 +517,8 @@ tests/
   test_responsive_shell.py  test_saas_shell_polish.py  test_ui_motion.py
 ```
 
-Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` (currently `"0.6.19"`) on any UI/JS change and update
-the version assertions in `tests/` (`grep -rn '0.6.19' tests`).
+Static URLs carry `?v={{ asset_v }}`. Bump `web.ASSET_VERSION` (currently `"0.6.25"`) on any UI/JS change and update
+the version assertions in `tests/` (`grep -rn '0.6.25' tests`).
 Partials are included at column 0 (`{% include "partials/x.html" %}`) because each partial keeps its
 own indentation; keep it that way so the rendered HTML stays unchanged. UI text lives in
 `backend/i18n.py` / `backend/i18n_pages.py` (the backend also translates warnings with it), not in
@@ -506,7 +570,7 @@ copy .env.example .env                                   # then fill in LLM_* if
   `safe_settings()` (defaults, empty API key). A developer's real key can therefore never make a test reach a real
   LLM; a test that needs AI must inject a fake translator explicitly. `tests/test_env_isolation.py` guards this.
 - JS harness tests in `tests/js/` are skipped automatically when Node is not installed.
-- **Baseline: `2203 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
+- **Baseline: `2345 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
   test red is not done.
 
 ## 11. Development methodology
