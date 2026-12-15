@@ -439,6 +439,12 @@ rejected (HTTP 422). Use the EVE-NG node's management IP.
 691114-ทก1.md               approved proposal (single source of truth)
 CLAUDE.md  README.md
 requirements.txt  pytest.ini  .env.example  .gitignore
+.claude/                    team Claude Code tooling, committed (see §13)
+  agents/                   security-gate-reviewer  rule-author  test-runner  eve-lab-analyst
+                            ui-i18n-checker  docs-scope-keeper
+  skills/                   bump-version/ (SKILL.md + scripts/bump_version.py)
+                            lab-report/   (SKILL.md + scripts/deploy_facts.py)
+Report_Document/            Thai project report chapters 2–5 + EVE-NG lab reports (history: never rewrite old results)
 backend/                    Python package (server, rules, services); run as `backend.main:app`
   main.py                   FastAPI app: module 1 routes + includes routers below
   config.py                 Settings (pydantic-settings, .env)
@@ -631,3 +637,24 @@ exception is one first live push (2026-12-15, results below). A teammate picking
 4. **Report** per image: commands sent, CLI errors seen, whether save ran, and any rule output the device rejected.
    A rejected RULE/SYSTEM line is a rule bug: add a failing test first (§11), then fix the rule. Do not loosen the
    deploy filter, provenance labels or security gates to make a lab run pass.
+
+## 13. Claude Code agents & skills (`.claude/`)
+
+Project tooling added 2026-12-15. Every agent and skill applies the rules of this file and never loosens a guardrail.
+
+| Agent (`.claude/agents/`) | Use for | Model | May edit |
+|---|---|---|---|
+| `security-gate-reviewer` | §4–§5 review of a diff: secret flow, labels, AI dispatch, deploy filter, zip; before every PR | opus | no |
+| `rule-author` | add/fix a conversion rule test-first (§2–§6, §11) | opus | code + tests (the only one) |
+| `test-runner` | run `pytest`, compare with the §10 baseline, summarize failures | haiku | no |
+| `eve-lab-analyst` | map device-rejected commands to rules: rule bug / image mismatch / environment; draft failing tests (§12) | opus | lab reports only |
+| `ui-i18n-checker` | TH/EN, Light/Dark, `ASSET_VERSION`, shell and module 7 map rules (§1, §7, §8) | sonnet | no |
+| `docs-scope-keeper` | scope vs `691114-ทก1.md`; keep CLAUDE.md, README.md, `Report_Document/` in step with the code | sonnet | docs only |
+
+| Skill (`.claude/skills/`) | What it does |
+|---|---|
+| `/bump-version [x.y.z]` | `scripts/bump_version.py` (`--dry-run` first) bumps `web.ASSET_VERSION`, every exact match in `tests/**/*.py` and `tests/js/*.js`, and only the *current-version* lines of CLAUDE.md, README.md and frontend/README.md (marker list `DOC_MARKERS`); history markers such as `(v0.6.25, …)` and `Report_Document/` stay; then runs the tests. CRLF-safe. |
+| `/lab-report [deployment ids]` | `scripts/deploy_facts.py` reads `netmigrate.db` **read-only** (`mode=ro`), masks every line with `contains_secret`, and the skill writes a Thai `Report_Document/รายงานทดสอบ-EVE-NG-<date>.md` in the existing format; never claims adjacency/traffic without evidence. |
+
+When a guardrail, file or version in this file changes, update the matching agent/skill text too (e.g. a new
+`DOC_MARKERS` entry if a doc gains another current-version line).
