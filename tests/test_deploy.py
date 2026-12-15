@@ -49,6 +49,9 @@ class FakeConn:
         self.sent.extend(commands)
         return "\n".join(commands)
 
+    def set_base_prompt(self):
+        return ""
+
     def save_config(self):
         return "ok"
 

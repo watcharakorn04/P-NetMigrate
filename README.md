@@ -6,9 +6,9 @@
 ระบบแปลงไฟล์ตั้งค่าอุปกรณ์เครือข่ายแบบสองทิศทาง **Cisco IOS / IOS-XE ⇄ Huawei VRP** สำหรับโปรโตคอล **IPv4**
 พัฒนาตามข้อเสนอโครงงานพิเศษ [`691114-ทก1`](691114-ทก1.md) (ทก.01) ซึ่งเป็นเอกสารอ้างอิงหลักของโครงงาน
 
-> **สถานะ:** เวอร์ชันล่าสุด **`v0.6.25`** พัฒนาครบทั้ง 8 โมดูลแล้ว (Milestone 1–5) และผ่านการทดสอบ `pytest` ทั้งหมด **2,345 รายการ**
+> **สถานะ:** เวอร์ชันล่าสุด **`v0.6.25`** พัฒนาครบทั้ง 8 โมดูลแล้ว (Milestone 1–5) และผ่านการทดสอบ `pytest` ทั้งหมด **2,350 รายการ**
 > (รวมงานเสริมความแข็งแรงใน branch `fix/audit-hardening-by-farm` ดู[หัวข้อ 12](#12-สถานะปัจจุบันและหมายเหตุสำหรับทีม))
-> **ยังไม่ได้ทดสอบกับอุปกรณ์จริงบน EVE-NG** ดู[หัวข้อ 13](#13-การทดสอบจริงบน-eve-ng-สิ่งที่ยังต้องยืนยัน)
+> **เริ่มทดสอบกับอุปกรณ์จริงบน EVE-NG แล้ว** (Huawei USG6000V ส่งจริง 17 คำสั่ง ไม่มี error) ยังต้องยืนยันอีกหลายส่วน ดู[หัวข้อ 13](#13-การทดสอบจริงบน-eve-ng-สิ่งที่ยังต้องยืนยัน)
 
 ---
 
@@ -27,6 +27,7 @@
 11. [โครงสร้างโปรเจกต์](#11-โครงสร้างโปรเจกต์)
 12. [สถานะปัจจุบันและหมายเหตุสำหรับทีม](#12-สถานะปัจจุบันและหมายเหตุสำหรับทีม)
 13. [การทดสอบจริงบน EVE-NG: สิ่งที่ยังต้องยืนยัน](#13-การทดสอบจริงบน-eve-ng-สิ่งที่ยังต้องยืนยัน)
+14. [เครื่องมือ Claude Code ของโปรเจกต์ (Agents และ Skills)](#14-เครื่องมือ-claude-code-ของโปรเจกต์-agents-และ-skills)
 
 ---
 
@@ -388,7 +389,7 @@ LLM_MODEL=gemini-2.5-flash
 .venv\Scripts\python -m pytest -q
 ```
 
-- ปัจจุบันผ่านการทดสอบทั้งหมด **2,345 รายการ** (`2345 passed`) ถือเป็น baseline ห้ามให้ลดลงหรือมีรายการล้มเหลว
+- ปัจจุบันผ่านการทดสอบทั้งหมด **2,350 รายการ** (`2350 passed`) ถือเป็น baseline ห้ามให้ลดลงหรือมีรายการล้มเหลว
 - `tests/conftest.py` สร้างไฟล์ SQLite ชั่วคราวแยกให้ทุกการทดสอบ ฐานข้อมูลจริง `netmigrate.db` **จะไม่ถูกแตะต้อง**
 - **แยกสภาพแวดล้อมของการทดสอบ:** fixture อัตโนมัติใน `tests/conftest.py` ล้างตัวแปร `LLM_*`, `AI_COMPLEX_COMMANDS`
   และ `DATABASE_URL` ไม่อ่านไฟล์ `.env` ของเครื่องนักพัฒนา และกำหนด `get_settings` ให้ไม่มี API key
@@ -406,6 +407,11 @@ LLM_MODEL=gemini-2.5-flash
 691114-ทก1.md               ข้อเสนอโครงงานที่อนุมัติแล้ว (เอกสารอ้างอิงหลัก)
 CLAUDE.md  README.md
 requirements.txt  pytest.ini  .env.example  .gitignore
+.claude/                    เครื่องมือ Claude Code ของทีม (ดูหัวข้อ 14)
+  agents/                   subagent 6 ตัว (security-gate-reviewer, rule-author, test-runner, eve-lab-analyst,
+                            ui-i18n-checker, docs-scope-keeper)
+  skills/                   bump-version/ และ lab-report/ (SKILL.md + scripts/)
+Report_Document/            รายงานโครงงานบทที่ 2–5 และรายงานทดสอบ EVE-NG
 backend/                    ส่วน Backend (แพ็กเกจ Python): เซิร์ฟเวอร์ กฎการแปลง และ service ต่างๆ
   main.py                   แอป FastAPI: route ของโมดูล 1 + รวม router อื่น
   config.py                 การตั้งค่า (pydantic-settings, .env)
@@ -476,9 +482,9 @@ tests/
 |---|---|
 | Milestone 1–5 (ครบ 8 โมดูลตามข้อเสนอ §2.3.1) | ✅ เสร็จสมบูรณ์ |
 | เวอร์ชัน UI (`web.ASSET_VERSION`) | `0.6.25` |
-| ผลการทดสอบ `pytest` | ✅ `2345 passed` |
-| ทดสอบจริงบน EVE-NG | ⏳ ยังไม่ได้ทำ (ดูหัวข้อ 13) |
-| Branch ปัจจุบัน | `fix/audit-hardening-by-farm` (แก้ไขเฉพาะ backend และ tests ไม่มีการเปลี่ยน UI) |
+| ผลการทดสอบ `pytest` | ✅ `2350 passed` |
+| ทดสอบจริงบน EVE-NG | ⏳ เริ่มแล้ว: Huawei USG6000V ผ่านการยอมรับไวยากรณ์ ยังไม่ได้ทดสอบ Cisco และพฤติกรรมเครือข่าย (ดูหัวข้อ 13) |
+| Branch ปัจจุบัน | `fix/eve-ng-live-deploy` (แก้การ deploy จริงบน EVE-NG + เครื่องมือ Claude Code ใน `.claude/`) ต่อจาก `fix/audit-hardening-by-farm` ที่ merge แล้ว |
 
 **สิ่งที่เพิ่มใน branch `fix/audit-hardening-by-farm`**
 
@@ -508,9 +514,24 @@ tests/
 
 ## 13. การทดสอบจริงบน EVE-NG: สิ่งที่ยังต้องยืนยัน
 
-ชุดทดสอบทั้งหมดใช้อุปกรณ์และ AI **จำลอง** เท่านั้น ยังไม่เคยส่งคำสั่งไปยัง image ของ Cisco หรือ Huawei จริง
+ชุดทดสอบอัตโนมัติทั้งหมดใช้อุปกรณ์และ AI **จำลอง** เท่านั้น การทดสอบกับ image จริงเพิ่งเริ่ม
 
-1. **เลือก image ก่อน** (ยังไม่ได้กำหนด): image ฝั่ง Cisco (IOS-XE / IOSv-L2 / Catalyst 9000v) และฝั่ง Huawei VRP
+**ผลการทดสอบจริงครั้งแรก (15 ธ.ค. 2569, EVE-NG Community 6.2.0-4)** รายละเอียดใน
+[`Report_Document/รายงานทดสอบ-EVE-NG-2026-12-15.md`](Report_Document/รายงานทดสอบ-EVE-NG-2026-12-15.md)
+
+| ครั้งที่ | ชุดคำสั่ง | โหมด | จำนวนคำสั่ง | ข้อผิดพลาด | ผล |
+|---|---|---|---|---|---|
+| 1–2 | สร้าง loopback | จำลอง / ส่งจริง | 4 | 0 | สำเร็จ |
+| 3–4 | config ที่แปลงจาก Cisco (`rule_only`, ครอบคลุม 100%) | จำลอง / ส่งจริง | 17 | 0 | สำเร็จ บันทึกค่าแล้ว |
+
+- อุปกรณ์: Huawei **USG6000V** (VRP5) ผ่าน Netmiko 4.8.0 + Paramiko 4.0.0 config ที่ส่งประกอบด้วย `sysname`, loopback,
+  IP ของ `GigabitEthernet1/0/1`, OSPF area เดียว และ static route
+- ผลนี้ยืนยัน **การยอมรับไวยากรณ์เท่านั้น** ยังไม่ได้ทดสอบ OSPF neighbor การรับส่งข้อมูล หรือทิศทาง Huawei → Cisco
+- ปัญหาที่แก้แล้ว: Paramiko 5 ตัด SHA-1 key exchange ที่ USG รองรับ (จึงกำหนด `paramiko>=4.0,<5.0`) และการเปลี่ยน
+  `sysname`/`hostname` ทำให้ Netmiko รอ prompt เดิมจน `ReadTimeout` (แก้ใน `deploy_service._send_one` + `tests/test_deploy_rename_prompt.py`)
+- image AR1000v 5.170 บูตไม่ถึง CLI ส่วน NE40E เป็น VRP8 ที่ต้องใช้ `commit` จึงยังใช้เป็นปลายทางไม่ได้ และยังไม่ได้ทดสอบ image Cisco ใด ๆ
+
+1. **เลือก image ก่อน** (ฝั่ง Cisco ยังไม่ได้กำหนด): image ฝั่ง Cisco (IOS-XE / IOSv-L2 / Catalyst 9000v) และฝั่ง Huawei VRP
    กฎฝั่ง Huawei หลายข้ออิงไวยากรณ์ของ **สวิตช์ S-series** ส่วน image Huawei ที่มักใช้บน EVE-NG (เช่น CE, AR/NE) อาจรับชุดคำสั่งต่างกัน
    หากอุปกรณ์ปฏิเสธคำสั่งอาจเป็นเพราะ image ไม่ตรง ไม่ใช่กฎผิดเสมอไป บันทึกชื่อ/เวอร์ชัน image ไว้กับผลทดสอบทุกครั้ง
 2. **เตรียม:** ลงทะเบียน node ในหน้า Inventory ด้วย IPv4 สำหรับจัดการ (management) และผู้ผลิตให้ถูกต้อง สถานะ `active`
@@ -527,3 +548,30 @@ tests/
 4. **รายงานผล** ต่อ image: คำสั่งที่ส่ง, error ที่พบ, มีการบันทึกค่าหรือไม่ และบรรทัดที่อุปกรณ์ปฏิเสธ
    หากบรรทัด `มาจากกฎ` / `ระบบสร้างขึ้นเอง` ถูกปฏิเสธ ให้ถือเป็นบั๊กของกฎ: เขียนการทดสอบที่ล้มเหลวก่อนแล้วจึงแก้กฎ
    ห้ามผ่อนตัวกรอง deploy ป้ายกำกับ หรือมาตรการความปลอดภัยเพื่อให้ lab ผ่าน
+
+---
+
+## 14. เครื่องมือ Claude Code ของโปรเจกต์ (Agents และ Skills)
+
+โฟลเดอร์ [`.claude/`](.claude/) เก็บผู้ช่วยเฉพาะทางสำหรับ [Claude Code](https://claude.com/claude-code) ซึ่งทุกคนในทีมใช้ร่วมกันได้
+ทุกตัวอ้างอิงกฎใน [`CLAUDE.md`](CLAUDE.md) และไม่ผ่อนมาตรการความปลอดภัย ป้ายกำกับ หรือตัวกรอง deploy
+
+**Subagents** (`.claude/agents/*.md`) เรียกใช้ด้วยการสั่ง เช่น "ใช้ test-runner ตรวจหน่อย" หรือให้ Claude เลือกเองตาม `description`
+
+| Agent | หน้าที่ | ใช้เมื่อ | โมเดล | แก้ไฟล์ |
+|---|---|---|---|---|
+| `security-gate-reviewer` | ตรวจ diff ตามมาตรการหัวข้อ 6: ข้อมูลลับรั่ว, ป้ายกำกับ, การส่ง AI, ตัวกรอง deploy, zip | แก้ `secret_stripper` / `engine` / `ai_translator` / `deploy_service` และก่อนเปิด PR | opus | ไม่ได้ |
+| `rule-author` | เพิ่ม/แก้กฎแปลงคำสั่งแบบ TDD (เขียนเทสต์ที่ล้มเหลวก่อน) | ต้องรองรับคำสั่งใหม่ หรืออุปกรณ์ปฏิเสธคำสั่ง | opus | ได้ (ตัวเดียว) |
+| `test-runner` | รัน `pytest` เทียบกับ baseline และสรุปสาเหตุที่ล้มเหลว | ก่อนบอกว่างานเสร็จ และก่อน commit | haiku | ไม่ได้ |
+| `eve-lab-analyst` | วิเคราะห์ log การ deploy บน EVE-NG: บั๊กของกฎ / image ไม่ตรง / สภาพแวดล้อม และร่างเทสต์ | หลังทดสอบบน lab | opus | เฉพาะรายงาน |
+| `ui-i18n-checker` | ตรวจข้อความ TH/EN, ธีม Light/Dark, `ASSET_VERSION`, กฎ shell และผังโมดูล 7 | แก้ `frontend/` หรือ `i18n*.py` | sonnet | ไม่ได้ |
+| `docs-scope-keeper` | ตรวจขอบเขตเทียบ `691114-ทก1.md` และทำให้ CLAUDE.md / README / รายงานตรงกับโค้ด | ก่อนเปิด PR หรือหลังเพิ่มฟีเจอร์ | sonnet | เฉพาะเอกสาร |
+
+**Skills** (`.claude/skills/*/SKILL.md`) เรียกด้วยคำสั่ง `/`
+
+| Skill | หน้าที่ |
+|---|---|
+| `/bump-version [x.y.z]` | เพิ่ม `web.ASSET_VERSION` และแก้ assertion ใน `tests/` และบรรทัดเวอร์ชันปัจจุบันใน CLAUDE.md / README ด้วยสคริปต์ `scripts/bump_version.py` (มี `--dry-run`) แล้วรันเทสต์ ไม่แก้บรรทัดที่เป็นประวัติและ `Report_Document/` |
+| `/lab-report [deployment ids]` | เขียนรายงานทดสอบ EVE-NG ภาษาไทยใน `Report_Document/` จากข้อมูล deploy จริง โดยสคริปต์ `scripts/deploy_facts.py` อ่าน `netmigrate.db` แบบอ่านอย่างเดียวและปิดบรรทัดที่มีข้อมูลลับ |
+
+หากพิมพ์ `/agents` หรือ `/` แล้วไม่เห็นรายการ ให้เปิด session ของ Claude Code ใหม่
