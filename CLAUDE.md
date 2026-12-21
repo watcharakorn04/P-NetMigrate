@@ -444,7 +444,10 @@ requirements.txt  pytest.ini  .env.example  .gitignore
                             ui-i18n-checker  docs-scope-keeper
   skills/                   bump-version/ (SKILL.md + scripts/bump_version.py)
                             lab-report/   (SKILL.md + scripts/deploy_facts.py)
-Report_Document/            Thai project report chapters 2–5 + EVE-NG lab reports (history: never rewrite old results)
+Report_Document/            Thai project report (history: never rewrite old results):
+  Project Report/            chapters 2–5
+  สรุปผลทดลอง/                EVE-NG lab reports + Claude Code tooling summary
+  รายงานความก้าวหน้า/          progress reports
 backend/                    Python package (server, rules, services); run as `backend.main:app`
   main.py                   FastAPI app: module 1 routes + includes routers below
   config.py                 Settings (pydantic-settings, .env)
@@ -654,7 +657,7 @@ Project tooling added 2026-12-15. Every agent and skill applies the rules of thi
 | Skill (`.claude/skills/`) | What it does |
 |---|---|
 | `/bump-version [x.y.z]` | `scripts/bump_version.py` (`--dry-run` first) bumps `web.ASSET_VERSION`, every exact match in `tests/**/*.py` and `tests/js/*.js`, and only the *current-version* lines of CLAUDE.md, README.md and frontend/README.md (marker list `DOC_MARKERS`); history markers such as `(v0.6.25, …)` and `Report_Document/` stay; then runs the tests. CRLF-safe. |
-| `/lab-report [deployment ids]` | `scripts/deploy_facts.py` reads `netmigrate.db` **read-only** (`mode=ro`), masks every line with `contains_secret`, and the skill writes a Thai `Report_Document/รายงานทดสอบ-EVE-NG-<date>.md` in the existing format; never claims adjacency/traffic without evidence. |
+| `/lab-report [deployment ids]` | `scripts/deploy_facts.py` reads `netmigrate.db` **read-only** (`mode=ro`), masks every line with `contains_secret`, and the skill writes a Thai `Report_Document/สรุปผลทดลอง/รายงานทดสอบ-EVE-NG-<date>.md` in the existing format; never claims adjacency/traffic without evidence. |
 
 When a guardrail, file or version in this file changes, update the matching agent/skill text too (e.g. a new
 `DOC_MARKERS` entry if a doc gains another current-version line).

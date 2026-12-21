@@ -411,7 +411,8 @@ requirements.txt  pytest.ini  .env.example  .gitignore
   agents/                   subagent 6 ตัว (security-gate-reviewer, rule-author, test-runner, eve-lab-analyst,
                             ui-i18n-checker, docs-scope-keeper)
   skills/                   bump-version/ และ lab-report/ (SKILL.md + scripts/)
-Report_Document/            รายงานโครงงานบทที่ 2–5 และรายงานทดสอบ EVE-NG
+Report_Document/            Project Report/ (รายงานโครงงานบทที่ 2–5), สรุปผลทดลอง/ (รายงานทดสอบ EVE-NG),
+                            รายงานความก้าวหน้า/
 backend/                    ส่วน Backend (แพ็กเกจ Python): เซิร์ฟเวอร์ กฎการแปลง และ service ต่างๆ
   main.py                   แอป FastAPI: route ของโมดูล 1 + รวม router อื่น
   config.py                 การตั้งค่า (pydantic-settings, .env)
@@ -517,7 +518,7 @@ tests/
 ชุดทดสอบอัตโนมัติทั้งหมดใช้อุปกรณ์และ AI **จำลอง** เท่านั้น การทดสอบกับ image จริงเพิ่งเริ่ม
 
 **ผลการทดสอบจริงครั้งแรก (15 ธ.ค. 2569, EVE-NG Community 6.2.0-4)** รายละเอียดใน
-[`Report_Document/รายงานทดสอบ-EVE-NG-2026-12-15.md`](Report_Document/รายงานทดสอบ-EVE-NG-2026-12-15.md)
+[`Report_Document/สรุปผลทดลอง/รายงานทดสอบ-EVE-NG-2026-12-15.md`](Report_Document/สรุปผลทดลอง/รายงานทดสอบ-EVE-NG-2026-12-15.md)
 
 | ครั้งที่ | ชุดคำสั่ง | โหมด | จำนวนคำสั่ง | ข้อผิดพลาด | ผล |
 |---|---|---|---|---|---|
@@ -572,6 +573,6 @@ tests/
 | Skill | หน้าที่ |
 |---|---|
 | `/bump-version [x.y.z]` | เพิ่ม `web.ASSET_VERSION` และแก้ assertion ใน `tests/` และบรรทัดเวอร์ชันปัจจุบันใน CLAUDE.md / README ด้วยสคริปต์ `scripts/bump_version.py` (มี `--dry-run`) แล้วรันเทสต์ ไม่แก้บรรทัดที่เป็นประวัติและ `Report_Document/` |
-| `/lab-report [deployment ids]` | เขียนรายงานทดสอบ EVE-NG ภาษาไทยใน `Report_Document/` จากข้อมูล deploy จริง โดยสคริปต์ `scripts/deploy_facts.py` อ่าน `netmigrate.db` แบบอ่านอย่างเดียวและปิดบรรทัดที่มีข้อมูลลับ |
+| `/lab-report [deployment ids]` | เขียนรายงานทดสอบ EVE-NG ภาษาไทยใน `Report_Document/สรุปผลทดลอง/` จากข้อมูล deploy จริง โดยสคริปต์ `scripts/deploy_facts.py` อ่าน `netmigrate.db` แบบอ่านอย่างเดียวและปิดบรรทัดที่มีข้อมูลลับ |
 
 หากพิมพ์ `/agents` หรือ `/` แล้วไม่เห็นรายการ ให้เปิด session ของ Claude Code ใหม่

@@ -1,13 +1,13 @@
 ---
 name: lab-report
-description: Write a Thai EVE-NG lab test report for NetMigrate in Report_Document/ from real deployment records (module 4) and the user's lab notes, in the same format as the existing รายงานทดสอบ-EVE-NG report. Use when the user types /lab-report or asks to record/summarise an EVE-NG test run.
+description: Write a Thai EVE-NG lab test report for NetMigrate in Report_Document/สรุปผลทดลอง/ from real deployment records (module 4) and the user's lab notes, in the same format as the existing รายงานทดสอบ-EVE-NG report. Use when the user types /lab-report or asks to record/summarise an EVE-NG test run.
 argument-hint: "[deployment ids, e.g. 12 13 14; empty = list recent deployments]"
 ---
 
 # EVE-NG lab report
 
-Turns one lab session into `Report_Document/รายงานทดสอบ-EVE-NG-<YYYY-MM-DD>.md`, matching the existing report
-(`Report_Document/รายงานทดสอบ-EVE-NG-2026-12-15.md`; read it first for tone and layout). Facts only: every number in
+Turns one lab session into `Report_Document/สรุปผลทดลอง/รายงานทดสอบ-EVE-NG-<YYYY-MM-DD>.md`, matching the existing report
+(`Report_Document/สรุปผลทดลอง/รายงานทดสอบ-EVE-NG-2026-12-15.md`; read it first for tone and layout). Facts only: every number in
 the report must come from a deployment record or from the user.
 
 ## 1. Gather facts
