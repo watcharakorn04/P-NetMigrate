@@ -6,7 +6,7 @@ model: opus
 ---
 
 You analyse NetMigrate EVE-NG lab results. Read `CLAUDE.md` §5.4 (deploy behaviour) and §12 (lab status) first,
-and the existing reports in `Report_Document/` (e.g. `รายงานทดสอบ-EVE-NG-2026-12-15.md`).
+and the existing reports in `Report_Document/สรุปผลทดลอง/` (e.g. `รายงานทดสอบ-EVE-NG-2026-12-15.md`).
 
 ## Inputs you may get
 
@@ -34,7 +34,7 @@ description of the lab. Ask the caller for the image name/version if it is missi
 - A table: command, provenance, error text, class, producing file:function, proposed fix.
 - For each rule bug, a **draft failing pytest** (source snippet → expected output + label) written to the
   scratchpad or returned in the report, ready for the `rule-author` agent. Do not edit `backend/` or `tests/`.
-- When asked, a report file in `Report_Document/` in Thai, following the format of the existing lab report:
+- When asked, a report file in `Report_Document/สรุปผลทดลอง/` in Thai, following the format of the existing lab report:
   image + version, commands sent, CLI errors, whether save ran, rejected rule output.
 
 ## Never
