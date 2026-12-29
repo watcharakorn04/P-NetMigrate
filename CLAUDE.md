@@ -9,7 +9,7 @@ Network Configuration Conversion System for Multi-Vendor Migration.
 Bidirectional translation **Cisco IOS-XE ⇄ Huawei VRP**, **IPv4 only**. No other vendor pair.
 
 **Status: feature-complete, `ASSET_VERSION = "0.6.25"`.** Milestones 1–5 are done and the baseline is
-**2,350 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2350 passed`; the Node harnesses in `tests/js/`
+**2,496 `pytest` tests passing** (`.venv\Scripts\python -m pytest -q` → `2496 passed`; the Node harnesses in `tests/js/`
 are skipped automatically without Node). Live EVE-NG validation has only just
 started (one USG6000V, see §12).
 Branch `fix/audit-hardening-by-farm` (on top of v0.6.19; `ASSET_VERSION` is `0.6.25` because of the module 7 UI) adds:
@@ -27,7 +27,11 @@ Branch `fix/audit-hardening-by-farm` (on top of v0.6.19; `ASSET_VERSION` is `0.6
   refused for live mode (§5.4);
 - inventory IPv4 validation rejects unusable SSH targets (§7);
 - secret stripper also covers GLBP (`glbp <g> authentication …`) and IS-IS (`isis authentication-mode …`,
-  `domain-authentication-mode …`) keys (§5.2).
+  `domain-authentication-mode …`) keys (§5.2);
+- security-gate hardening (§5.1, §5.2, §5.4; tests `tests/test_audit_hardening_gates.py`): a `no`/`undo` prefix never
+  hides a credential, more key/username patterns, multi-line key/certificate blocks stripped line by line, banners
+  stay closed when a stripped line was their header or closing line, the history guard lets only the stripper's
+  exact advisory through, and the deploy plan/start filter every physical line and refuse unsafe commands.
 
 | Milestone | Delivered |
 |---|---|
@@ -220,14 +224,36 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
    `strip_secrets`) before writing to SQLite (`netmigrate.db`). Credential lines are replaced by a
    fixed-text advisory so before/after line numbers still align. The `devices` table has no
    username/password columns. `deployments` stores the filtered commands and the log, never SSH
-   credentials.
+   credentials. The final persistence guard (`history_service._safe_line`) checks every physical line of a
+   multi-line text on its own and lets a credential-looking line through **only** when it is exactly the
+   stripper's own advisory (`secret_stripper.is_secret_advisory`, anchored regex over the fixed text and the known
+   categories); any other line that merely carries the `[ระบบสร้างขึ้นเอง]` label is stored as
+   `[ตัดข้อมูลลับออกก่อนบันทึก]` when it contains a trigger word.
 2. **Strip before AI.** Credentials, usernames, keys and community strings (incl. VRRP/HSRP/GLBP keys: Huawei `vrrp vrid <g>
    authentication-mode …`, Cisco `vrrp|standby|glbp <g> authentication …`; IS-IS `isis authentication-mode …` /
    `domain-authentication-mode …`) are removed by
    *deterministic rules* (`backend/core/secret_stripper.py::strip_secrets`) **before** any request to an
    external AI API is assembled. This applies in `hybrid`, `ai_only`, user-selected sends from
    `rule_only`, and topology descriptions. `ai_translator.py` re-applies the filter (defence in
-   depth). **Output sanitization:** every AI answer line is checked with `contains_secret()` and
+   depth). **Stripper coverage** (`_RULES`, first match wins, matched after removing leading blanks, a comment
+   marker and any `no ` / `undo ` prefix, so `undo local-user admin` or `no tacacs-server key X` are still
+   stripped): besides the lines above, AAA sub-mode keys `server-private … key …` and `pac key …`; group-less
+   `standby|vrrp|glbp authentication …` (group 0); `crypto key|isakmp key|pki|ca …`; `tunnel key …`;
+   `ntp-service authentication-keyid …`; PPP/dialer usernames (`ppp chap hostname|user`, `ppp pap sent-username|
+   local-user`, `ppp eap identity|local password`, `dialer remote-name|user|hostname`); the catch-all trigger words
+   `password|passwd|secret|cipher|irreversible-cipher|shared-key|community|username|pass-phrase|passphrase|wpa-psk|psk`
+   and `authentication-mode md5|hmac-*|sha*|simple|plain|cipher|keychain` anywhere in a line. **Multi-line key /
+   certificate blocks** (`_line_categories`, a state machine over the whole text) are stripped by position, each
+   body line with its own fixed advisory so line numbers stay aligned: PEM armor `-----BEGIN …-----` … `-----END …-----`
+   (an unterminated PEM block strips everything after it, fail closed), `crypto pki|ca certificate chain` and
+   `crypto key pubkey-chain` (indented / hex / `certificate` / `quit` body up to the next column-0 command), paste-in
+   `crypto pki import|authenticate` / `crypto key import` (until `quit` or a blank line), `key-string` hex
+   continuation lines, Huawei `rsa|dsa|ecc|sm2 peer-public-key` … `peer-public-key end` and `public-key-code begin` …
+   `public-key-code end`. **Banners with a stripped line** (`engine._parser_input`): when a multi-line banner's header
+   or closing line was stripped (e.g. `banner motd ^C Forgot your password?`), the parser gets a stand-in made only of
+   the banner keywords + delimiter (`tier1_system.banner_header`) or the bare delimiter, never any stripped text, so
+   the banner stays one closed block and its text lines never become stray global commands (unconverted, sent to AI);
+   the stand-in line is `IGNORED` (never counted, selected or sent to AI) and the stripped line keeps its advisory. **Output sanitization:** every AI answer line is checked with `contains_secret()` and
    dropped, replaced by the `ADVISORY_AI_SECRET` advisory. Never rely on prompt instructions to hide
    secrets. **IPv4 octet guard:** final Huawei assembly (`huawei_vrp.guard_invalid_ipv4`, every mode)
    turns any command containing an IPv4 address/mask with an octet > 255 (LLM typo such as
@@ -271,6 +297,14 @@ Route-Map/Route-Policy, VRF, Tunnel & ATM interfaces, and every "not supported" 
      itself and saves with `save_config()`.
    - Also strip credential/user lines (`strip_secrets` + `contains_secret`). Removed credentials
      are reported without their text. Interactive commands are stripped too (reason `interactive`).
+     `build_plan` splits every labelled `text` into physical lines (`str.splitlines`: `\n`, `\r`, U+2028, …) and filters
+     each one under its line's label, so a credential can never ride inside another command; one `strip_secrets` pass
+     runs over the whole text, so a line inside a multi-line key/certificate block is removed by its position too; a
+     labelled line is reported at most once, with its own line number.
+   - **Fail-closed start** (`start_deployment`, `_unsafe_command`): any command that is not a single non-empty
+     line, or that is a credential, an interactive command or a comment, rejects the whole request with
+     `DeployError("unsafe_command", …)` before anything is recorded or sent; the message gives only a count, never the
+     command. `final_commands` output never contains such lines, so this only stops other callers.
    - Deployment always shows the full command list and requires explicit user confirmation.
    - **Confirmed-list re-filter** (`final_commands`, called by `POST /api/deploy/run`): the (possibly edited) list is
      filtered again; a line whose text matches an AI / unconverted line of the plan is removed **unless** it aligns
@@ -520,6 +554,8 @@ tests/
   test_parser_context_and_not_needed.py  (flat interface blocks, NOT_NEEDED vs intentional reclassification)
   test_showrun_boilerplate.py            (`show running-config` header lines)
   test_env_isolation.py     (no LLM/DB env var or local .env reaches a test)
+  test_audit_hardening_gates.py  (no/undo prefix, new key patterns, key/cert blocks, banner stand-ins,
+                            exact history advisory, per-line deploy filter, fail-closed start_deployment)
   # modules and services
   test_batch.py  test_deploy.py  test_deploy_rename_prompt.py  test_history.py  test_inventory_hardware.py  test_topology_settings.py
   test_topology_advisory_upgrade.py      (direction, stubs, audit, tailored advisory: rules, API, UI)
@@ -584,7 +620,7 @@ copy .env.example .env                                   # then fill in LLM_* if
   `safe_settings()` (defaults, empty API key). A developer's real key can therefore never make a test reach a real
   LLM; a test that needs AI must inject a fake translator explicitly. `tests/test_env_isolation.py` guards this.
 - JS harness tests in `tests/js/` are skipped automatically when Node is not installed.
-- **Baseline: `2350 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
+- **Baseline: `2496 passed`.** A change that lowers this count (other than deliberately removed tests) or turns any
   test red is not done.
 
 ## 11. Development methodology
