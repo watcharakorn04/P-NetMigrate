@@ -288,6 +288,16 @@ def banner_closes(text: str, delimiter: str) -> bool:
     return delimiter in text
 
 
+def banner_header(body: str, vendor: Vendor) -> Optional[str]:
+    """Only the keywords and the delimiter of a banner header (`banner motd ^C`,
+    `header login information "`), none of its text: stands in for a header line that
+    strip_secrets removed, so the banner still opens and its text lines stay banner text."""
+    m = _banner_match(body, vendor)
+    if not m:
+        return None
+    return body[: m.start(2)] + _split_delimiter(m[2])[0]
+
+
 def _banner_handler(name: str, vendor: Vendor) -> BlockHandler:
     def handler(block: Block, ctx: ParseContext) -> bool:
         m = _banner_match(block.header.body, vendor)

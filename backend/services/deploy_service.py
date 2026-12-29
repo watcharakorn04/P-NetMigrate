@@ -97,21 +97,39 @@ def _is_comment(text: str, vendor: Vendor) -> bool:
     return s.startswith("!") or s.startswith("#")
 
 
+def _physical_lines(lines: Iterable[dict]) -> Iterable[tuple[int, str, dict]]:
+    """(labelled line number, one physical line, labelled line) for every line of every text.
+
+    A `text` that holds a line break (`\\n`, `\\r`, U+2028, ...) is split exactly as
+    `str.splitlines` (and the device CLI) would, so each part is filtered on its own under the
+    label of its line: a credential can never ride inside another command, and the line numbers
+    the filter reports stay those of the labelled lines.
+    """
+    for no, line in enumerate(lines, start=1):
+        for part in str(line.get("text") or "").splitlines():
+            yield no, part, line
+
+
 def build_plan(lines: Iterable[dict], vendor: Vendor) -> DeployPlan:
     """Filter labelled lines ({text, provenance(enum name), is_comment?}) into a deployable plan."""
-    lines = list(lines)
-    raw = "\n".join(l.get("text", "") for l in lines)
-    stripped = set(strip_secrets(raw, vendor).stripped_line_numbers)  # Non-Negotiable #3
     commands: list[str] = []
     removed: list[dict] = []
     blocked: list[str] = []
     ai = unconverted = 0
-    for no, line in enumerate(lines, start=1):
-        text = (line.get("text") or "").rstrip()
+    secret_lines: set[int] = set()
+    parts = list(_physical_lines(lines))
+    # One pass over the whole text, so a line inside a multi-line key / certificate block (a hex
+    # or base64 body line, `quit`) is stripped by its position too, not only by what it says.
+    in_block = set(strip_secrets("\n".join(p for _no, p, _l in parts), vendor).stripped_line_numbers)
+    for idx, (no, part, line) in enumerate(parts, start=1):
+        text = part.rstrip()
         prov = line.get("provenance") or Provenance.RULE.name
         if not text.strip():
             continue
-        if no in stripped or contains_secret(text):
+        if idx in in_block or contains_secret(text):  # Non-Negotiable #3
+            if no in secret_lines:
+                continue  # one report per labelled line
+            secret_lines.add(no)
             removed.append({"line": no, "text": "", "reason": R_SECRET})  # never echo the credential
             continue
         if is_interactive_command(text):
@@ -383,6 +401,15 @@ def _live(db: Database, job: DeployJob, params: dict[str, Any], commands: list[s
         _finish(db, job, "failed")
 
 
+def _unsafe_command(command: object) -> bool:
+    """Final guard: what must never reach a device, whoever built the command list."""
+    if not isinstance(command, str) or not command.strip():
+        return True
+    if command.splitlines() != [command]:  # a line break would send a second, unfiltered command
+        return True
+    return contains_secret(command) or is_interactive_command(command) or command.lstrip().startswith(("!", "#"))
+
+
 def start_deployment(
     db: Database,
     *,
@@ -402,6 +429,13 @@ def start_deployment(
         raise DeployError("bad_mode", "mode must be simulation or live")
     if not commands:
         raise DeployError("empty", "no deployable commands remain after filtering")
+    # Fail closed: the routes pass final_commands() output, which never holds these; any other
+    # caller gets nothing recorded and nothing sent. The message never echoes the command.
+    unsafe = sum(1 for c in commands if _unsafe_command(c))
+    if unsafe:
+        raise DeployError("unsafe_command",
+                          f"{unsafe} command(s) are not deployable (multi-line, credential, interactive or "
+                          "comment) — rebuild the plan with /api/deploy/plan")
     if mode == "live" and device is None:
         raise DeployError("no_device", "live mode needs a device from the inventory")
     if mode == "live" and str(device.get("status") or "").lower() == "decommissioned":  # type: ignore[union-attr]
