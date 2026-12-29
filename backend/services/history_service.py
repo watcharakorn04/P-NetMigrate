@@ -16,7 +16,7 @@ from typing import Any, Optional
 from backend.core.engine import ConversionResult
 from backend.core.ir import Provenance, Vendor
 from backend.core.prescan import PrescanReport
-from backend.core.secret_stripper import contains_secret, strip_secrets_keep_lines
+from backend.core.secret_stripper import contains_secret, is_secret_advisory, strip_secrets_keep_lines
 from backend.db import Database, utcnow
 
 DIRECTION_OF = {Vendor.CISCO_IOS_XE: "c2h", Vendor.HUAWEI_VRP: "h2c"}
@@ -25,13 +25,17 @@ SUMMARY_COLUMNS = (
     "requested_mode, effective_mode, coverage_percent, total_lines, unsupported_lines, count_rule, count_ai, "
     "count_system, count_unconverted, count_not_needed, review_count, secret_stripped_count, warnings_count"
 )
-# Advisory comments (fixed text, never a secret) are allowed through the defence-in-depth check.
-_ADVISORY_MARK = f"[{Provenance.SYSTEM.value}]"
-
-
 def _safe_line(text: str) -> str:
-    """Final guard before persistence: a line that looks like a credential is never stored."""
-    if _ADVISORY_MARK in text or not contains_secret(text):
+    """Final guard before persistence: a line that looks like a credential is never stored.
+
+    Only the stripper's own fixed-text advisory is let through (its category labels contain
+    trigger words such as "community"); a line that merely carries the SYSTEM label is checked
+    like any other.
+    """
+    parts = text.splitlines()
+    if len(parts) > 1:  # each part is checked on its own: `^` rules only see the first line of a string
+        return "\n".join(_safe_line(part) for part in parts)
+    if is_secret_advisory(text) or not contains_secret(text):
         return text
     return "[ตัดข้อมูลลับออกก่อนบันทึก]"
 

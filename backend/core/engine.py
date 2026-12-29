@@ -76,7 +76,7 @@ from backend.core.renderers.huawei_vrp import (
 )
 from backend.core.rules.interface_names import is_virtual
 from backend.core.rules.base import BlockResult, LineKind, LineStatus, auto_ai_eligible
-from backend.core.rules.tier1_system import is_huawei_system_view
+from backend.core.rules.tier1_system import banner_closes, banner_header, banner_open, is_huawei_system_view
 from backend.core.secret_stripper import SanitizedResult, contains_secret, is_interactive_command, strip_secrets
 from backend.services import ai_translator as _ai
 from backend.services.ai_translator import AIError, AIItem, Translator
@@ -188,8 +188,44 @@ def sanitize_and_parse(raw: str, source: Vendor, target: Vendor) -> tuple[Saniti
     check_vendor_pair(source, target)
     sanitized = strip_secrets(raw, source, advisory_vendor=target)
     stripped = set(sanitized.stripped_line_numbers)
-    kept = [(no, line) for no, line in enumerate(raw.splitlines(), start=1) if no not in stripped]
-    return sanitized, parse_config(kept, source)
+    parsed = parse_config(_parser_input(raw, source, stripped), source)
+    for no in stripped & parsed.line_status.keys():  # a banner stand-in: never counted, never selectable
+        parsed.line_status[no] = LineStatus(LineKind.IGNORED, "")
+    return sanitized, parsed
+
+
+def _parser_input(raw: str, source: Vendor, stripped: set[int]) -> list[tuple[int, str]]:
+    """The source lines left after strip_secrets, with their ORIGINAL line numbers.
+
+    A multi-line banner stays one closed block when strip_secrets removed its header or its
+    closing line (both may hold a trigger word, e.g. "Forgot your password? ^C"): the removed
+    header is replaced by its keywords + delimiter only, the removed closing line by the bare
+    delimiter. Neither keeps any of the stripped text. Without this the banner never closes and
+    its text lines become stray global commands (unconverted, and sent to AI in hybrid).
+    """
+    numbered = list(enumerate(raw.splitlines(), start=1))
+    kept: list[tuple[int, str]] = []
+    i = 0
+    while i < len(numbered):
+        no, line = numbered[i]
+        body = line.strip()
+        delimiter = banner_open(body, source) if body else None
+        close = None
+        if delimiter is not None:
+            close = next((j for j in range(i + 1, len(numbered))
+                          if banner_closes(numbered[j][1].expandtabs(4).rstrip(), delimiter)), None)
+        if delimiter is None or close is None:  # not a banner, or never closed (left to the parser)
+            if no not in stripped:
+                kept.append((no, line))
+            i += 1
+            continue
+        indent = line[: len(line) - len(line.lstrip())]
+        kept.append((no, indent + banner_header(body, source) if no in stripped else line))
+        kept += [(n, t) for n, t in numbered[i + 1:close] if n not in stripped]
+        close_no, close_line = numbered[close]
+        kept.append((close_no, delimiter if close_no in stripped else close_line))
+        i = close + 1
+    return kept
 
 
 def unsupported_items(parsed: ParseResult) -> list[UnsupportedItem]:
